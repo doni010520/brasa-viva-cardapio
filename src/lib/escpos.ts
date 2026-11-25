@@ -1,3 +1,4 @@
+import QRCode from 'qrcode'
 import { moeda } from './format'
 import { dataHoraCurta, horaCurta } from './tempo'
 import { extraDaOpcao, rotuloOpcao } from './types'
@@ -107,17 +108,35 @@ class Fita {
   }
 
   /**
-   * QR Code nativo da impressora (GS ( k, modelo 2). Toda térmica
-   * Epson-compatível de 80mm entende; a i7 Plus inclusive.
+   * QR Code desenhado como IMAGEM (GS v 0, raster), não pelo comando nativo
+   * de QR (GS ( k). Em 24/11/26 a primeira NFC-e real foi "impressa" pelo
+   * agente e não saiu nada no papel, enquanto comanda e recibo (sem QR)
+   * saíram na mesma impressora: o comando nativo depende do firmware e da
+   * emulação configurada, e quando a impressora não entende, descarta o
+   * cupom. Raster é o comando mais básico de imagem: toda térmica imprime.
    */
-  qrcode(conteudo: string, modulo = 5) {
-    const dados = Array.from(Buffer.from(conteudo, 'ascii'))
-    const tamanho = dados.length + 3
-    return this.cmd([GS, 0x28, 0x6b, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00]) // modelo 2
-      .cmd([GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x43, modulo]) // tamanho do ponto
-      .cmd([GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x45, 0x31]) // correção de erro M
-      .cmd([GS, 0x28, 0x6b, tamanho & 0xff, tamanho >> 8, 0x31, 0x50, 0x30, ...dados]) // guarda
-      .cmd([GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30]) // imprime
+  qrcode(conteudo: string, ponto = 5) {
+    const qr = QRCode.create(conteudo, { errorCorrectionLevel: 'M' })
+    const n = qr.modules.size
+    const margem = 4 // zona de silêncio exigida pelo padrão, em módulos
+    const lado = (n + margem * 2) * ponto
+    const bytesPorLinha = Math.ceil(lado / 8)
+    const imagem = new Array<number>(bytesPorLinha * lado).fill(0)
+    for (let y = 0; y < lado; y++) {
+      const linhaQr = Math.floor(y / ponto) - margem
+      for (let x = 0; x < lado; x++) {
+        const colunaQr = Math.floor(x / ponto) - margem
+        const escuro =
+          linhaQr >= 0 && linhaQr < n && colunaQr >= 0 && colunaQr < n && qr.modules.get(linhaQr, colunaQr)
+        if (escuro) imagem[y * bytesPorLinha + (x >> 3)] |= 0x80 >> (x & 7)
+      }
+    }
+    return this.cmd([
+      GS, 0x76, 0x30, 0x00,
+      bytesPorLinha & 0xff, bytesPorLinha >> 8,
+      lado & 0xff, lado >> 8,
+      ...imagem,
+    ])
   }
 
   bytes() {

@@ -33,7 +33,7 @@ export default async function PaginaPedidos() {
   const admin = await usuarioAdminAtual()
   if (!admin) redirect('/admin/login')
 
-  const [pedidos, config, horarios, hoje] = await Promise.all([
+  const [pedidos, finalizados, config, horarios, hoje] = await Promise.all([
     buscarPedidosDoPainel([
       'aguardando_pagamento',
       'recebido',
@@ -41,6 +41,8 @@ export default async function PaginaPedidos() {
       'pronto',
       'saiu_para_entrega',
     ]),
+    // pedidos de hoje que já saíram: continuam acessíveis pra nota fiscal e reimpressão
+    buscarPedidosDoPainel(['retirado'], inicioDoDiaAtras(0).toISOString()),
     buscarConfiguracoes(),
     buscarHorarios(),
     resumoDeHoje(),
@@ -89,7 +91,7 @@ export default async function PaginaPedidos() {
         />
       </div>
 
-      <PainelPedidos pedidos={pedidos} nfceAtiva={config.nfce_ativa} />
+      <PainelPedidos pedidos={pedidos} finalizados={finalizados} nfceAtiva={config.nfce_ativa} />
     </>
   )
 }

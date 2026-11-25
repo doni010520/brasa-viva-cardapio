@@ -36,7 +36,15 @@ const COLUNAS: { status: StatusPedido; titulo: string; cor: string }[] = [
   { status: 'saiu_para_entrega', titulo: 'Em rota', cor: 'bg-violet-500' },
 ]
 
-export function PainelPedidos({ pedidos, nfceAtiva = false }: { pedidos: Pedido[]; nfceAtiva?: boolean }) {
+export function PainelPedidos({
+  pedidos,
+  finalizados = [],
+  nfceAtiva = false,
+}: {
+  pedidos: Pedido[]
+  finalizados?: Pedido[]
+  nfceAtiva?: boolean
+}) {
   const aguardando = pedidos.filter((p) => p.status === 'aguardando_pagamento')
   const temEntrega = pedidos.some((p) => p.tipo_entrega === 'entrega')
   const colunas = temEntrega ? COLUNAS : COLUNAS.filter((c) => c.status !== 'saiu_para_entrega')
@@ -96,18 +104,49 @@ export function PainelPedidos({ pedidos, nfceAtiva = false }: { pedidos: Pedido[
           />
         </div>
       )}
+
+      {/* Pedido finalizado não pode sumir: é aqui que se emite a nota depois,
+          reimprime o DANFE ou o recibo. Em 24/11/26 o dono emitiu a primeira
+          NFC-e, marcou "retirou" e não achou mais a nota pra reimprimir. */}
+      {finalizados.length > 0 && (
+        <section className="mt-8">
+          <h2 className="mb-2 flex items-center gap-2 font-bold text-tinta-900">
+            <span className="h-2.5 w-2.5 rounded-full bg-tinta-400" />
+            Finalizados hoje
+            <span className="rounded-full bg-tinta-100 px-2 py-0.5 text-xs text-tinta-600 tabular-nums">
+              {finalizados.length}
+            </span>
+          </h2>
+          <p className="mb-2 text-xs text-tinta-400">
+            Toque no pedido para emitir a nota fiscal, reimprimir o DANFE ou o recibo.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {[...finalizados].reverse().map((pedido) => (
+              <CartaoPedido key={pedido.id} pedido={pedido} nfceAtiva={nfceAtiva} recolhido />
+            ))}
+          </div>
+        </section>
+      )}
     </>
   )
 }
 
-function CartaoPedido({ pedido, nfceAtiva }: { pedido: Pedido; nfceAtiva: boolean }) {
+function CartaoPedido({
+  pedido,
+  nfceAtiva,
+  recolhido = false,
+}: {
+  pedido: Pedido
+  nfceAtiva: boolean
+  recolhido?: boolean
+}) {
   const router = useRouter()
   const [salvando, salvar] = useTransition()
   const [reenfileirando, reenfileirar] = useTransition()
   const [reimpresso, setReimpresso] = useState(false)
   const [reciboEnviado, setReciboEnviado] = useState(false)
   const [erro, setErro] = useState('')
-  const [expandido, setExpandido] = useState(true)
+  const [expandido, setExpandido] = useState(!recolhido)
 
   function reimprimir() {
     setErro('')
@@ -318,6 +357,7 @@ function CartaoPedido({ pedido, nfceAtiva }: { pedido: Pedido; nfceAtiva: boolea
 
       {erro && <p className="px-3.5 pb-2 text-xs font-medium text-marca-600">{erro}</p>}
 
+      {!['retirado', 'cancelado'].includes(pedido.status) && (
       <div className="flex gap-2 border-t border-tinta-200 p-2.5">
         {pedido.status === 'aguardando_pagamento' && (
           <>
@@ -397,6 +437,7 @@ function CartaoPedido({ pedido, nfceAtiva }: { pedido: Pedido; nfceAtiva: boolea
           </Botao>
         )}
       </div>
+      )}
     </Cartao>
   )
 }

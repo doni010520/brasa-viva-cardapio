@@ -125,7 +125,7 @@ export async function buscarPedido(id: string): Promise<Pedido | null> {
   return (data as Pedido) ?? null
 }
 
-export async function buscarPedidosDoPainel(status?: string[]): Promise<Pedido[]> {
+export async function buscarPedidosDoPainel(status?: string[], desde?: string): Promise<Pedido[]> {
   const supabase = criarClienteAdmin()
   let query = supabase
     .from('pedidos')
@@ -137,6 +137,7 @@ export async function buscarPedidosDoPainel(status?: string[]): Promise<Pedido[]
     .limit(200)
 
   if (status?.length) query = query.in('status', status)
+  if (desde) query = query.gte('criado_em', desde)
 
   const { data, error } = await query
   if (error) throw new Error(`Não consegui ler os pedidos: ${error.message}`)
