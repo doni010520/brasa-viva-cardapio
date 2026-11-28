@@ -365,6 +365,7 @@ export function danfeNfceEscpos(xml: string): Uint8Array {
   const qrcode = xml.match(/<qrCode><!\[CDATA\[([\s\S]*?)\]\]><\/qrCode>/)?.[1] ?? ''
   const urlChave = tagXml(xml, 'urlChave')
   const cpf = xml.match(/<dest>[\s\S]*?<CPF>(\d{11})<\/CPF>/)?.[1]
+  const cnpjDest = xml.match(/<dest>[\s\S]*?<CNPJ>(\d{14})<\/CNPJ>/)?.[1]
   const homologacao = tagXml(ide, 'tpAmb') === '2'
   const cnpj = tagXml(emit, 'CNPJ').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')
 
@@ -427,7 +428,13 @@ export function danfeNfceEscpos(xml: string): Uint8Array {
   f.divisor()
 
   // VI — consumidor
-  f.linha(cpf ? `CONSUMIDOR - CPF ${cpf.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4')}` : 'CONSUMIDOR NAO IDENTIFICADO')
+  f.linha(
+    cpf
+      ? `CONSUMIDOR - CPF ${cpf.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4')}`
+      : cnpjDest
+        ? `CONSUMIDOR - CNPJ ${cnpjDest.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')}`
+        : 'CONSUMIDOR NAO IDENTIFICADO'
+  )
   f.divisor()
 
   // VII — identificação e protocolo

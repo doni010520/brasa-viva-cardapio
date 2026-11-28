@@ -185,7 +185,9 @@ export function conferirDados(d: DadosNota) {
     )
   }
   if (d.pagamento.valorCentavos < d.totalCentavos) throw new Error('Pagamento menor que o total da nota.')
-  if (d.cpfConsumidor && digitos(d.cpfConsumidor).length !== 11) throw new Error('CPF do consumidor inválido.')
+  // o campo aceita CPF (11) ou CNPJ (14): empresa também pede nota no balcão
+  if (d.cpfConsumidor && ![11, 14].includes(digitos(d.cpfConsumidor).length))
+    throw new Error('CPF/CNPJ do consumidor inválido.')
 }
 
 // ----------------------------------------------------------------- QR Code
@@ -294,7 +296,11 @@ export function montarNfce(d: DadosNota): NotaMontada {
   const dest =
     d.cpfConsumidor || dd
       ? '<dest>' +
-        (d.cpfConsumidor ? tag('CPF', digitos(d.cpfConsumidor)) : '<idEstrangeiro/>') +
+        (d.cpfConsumidor
+          ? digitos(d.cpfConsumidor).length === 14
+            ? tag('CNPJ', digitos(d.cpfConsumidor))
+            : tag('CPF', digitos(d.cpfConsumidor))
+          : '<idEstrangeiro/>') +
         (d.ambiente === 2
           ? tag('xNome', 'NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL')
           : dd?.nome

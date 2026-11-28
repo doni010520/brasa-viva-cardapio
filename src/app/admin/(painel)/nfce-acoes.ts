@@ -13,11 +13,21 @@ const esquemaEmissao = z.object({
   cpf: z
     .string()
     .transform((v) => v.replace(/\D/g, ''))
-    .refine((v) => v === '' || cpfValido(v), 'CPF inválido.')
+    .refine((v) => v === '' || cpfValido(v) || cnpjValido(v), 'CPF ou CNPJ inválido.')
     .optional(),
   pagamento: z.enum(Object.keys(FORMAS_PAGAMENTO) as [CodigoPagamento, ...CodigoPagamento[]]).optional(),
   valorPagoCentavos: z.number().int().nonnegative().optional(),
 })
+
+function cnpjValido(cnpj: string) {
+  if (!/^\d{14}$/.test(cnpj) || /^(\d){13}$/.test(cnpj)) return false
+  const dv = (base: string) => {
+    const pesos = base.length === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
+    const resto = [...base].reduce((a, d, i) => a + Number(d) * pesos[i], 0) % 11
+    return resto < 2 ? 0 : 11 - resto
+  }
+  return dv(cnpj.slice(0, 12)) === Number(cnpj[12]) && dv(cnpj.slice(0, 13)) === Number(cnpj[13])
+}
 
 function cpfValido(cpf: string) {
   if (!/^\d{11}$/.test(cpf) || /^(\d)\1{10}$/.test(cpf)) return false

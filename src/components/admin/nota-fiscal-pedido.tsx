@@ -29,10 +29,17 @@ const FORMAS = [
 
 const CANCELA_ATE_MIN = 30
 
+/** Máscara que vira CNPJ sozinha quando passa de 11 dígitos. */
 function mascaraCpf(v: string) {
-  return v
-    .replace(/\D/g, '')
-    .slice(0, 11)
+  const d = v.replace(/\D/g, '').slice(0, 14)
+  if (d.length > 11) {
+    return d
+      .replace(/^(\d{2})(\d)/, '$1.$2')
+      .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+      .replace(/\.(\d{3})(\d)/, '.$1/$2')
+      .replace(/(\d{4})(\d)/, '$1-$2')
+  }
+  return d
     .replace(/(\d{3})(\d)/, '$1.$2')
     .replace(/(\d{3})(\d)/, '$1.$2')
     .replace(/(\d{3})(\d{1,2})$/, '$1-$2')
@@ -166,7 +173,7 @@ export function NotaFiscalPedido({ pedido }: { pedido: Pedido }) {
         <div className="space-y-2 rounded-lg border border-tinta-200 bg-white p-2">
           <Campo
             inputMode="numeric"
-            placeholder="CPF na nota (opcional)"
+            placeholder="CPF ou CNPJ na nota (opcional)"
             value={cpf}
             onChange={(e) => setCpf(mascaraCpf(e.target.value))}
           />

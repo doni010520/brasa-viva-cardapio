@@ -14,6 +14,7 @@ import {
   MapPin,
   Phone,
   Printer,
+  Search,
   Store,
   UtensilsCrossed,
   X,
@@ -29,6 +30,51 @@ import { linkWhatsapp, moeda } from '@/lib/format'
 import { haQuantoTempo, horaCurta } from '@/lib/tempo'
 import { ROTULO_TIPO_ENTREGA, rotuloOpcao, type Pedido, type StatusPedido } from '@/lib/types'
 
+/** Sem acento e minúsculo: "José" acha "jose". */
+function normaliza(t: string) {
+  return t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+}
+
+/** Busca por nome do cliente, número do pedido ou telefone. */
+function filtrar(pedidos: Pedido[], busca: string) {
+  const termo = normaliza(busca.trim().replace(/^#/, ''))
+  if (!termo) return pedidos
+  const soDigitos = termo.replace(/\D/g, '')
+  return pedidos.filter(
+    (p) =>
+      normaliza(p.cliente_nome ?? '').includes(termo) ||
+      String(p.numero).padStart(3, '0').includes(termo) ||
+      (soDigitos.length >= 4 && (p.cliente_telefone ?? '').replace(/\D/g, '').includes(soDigitos))
+  )
+}
+
+function CampoBusca({ valor, mudar, total, achados }: { valor: string; mudar: (v: string) => void; total: number; achados: number }) {
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-3">
+      <label className="flex w-full max-w-sm items-center gap-2 rounded-xl border border-tinta-200 bg-white px-3 py-2 focus-within:border-tinta-400">
+        <Search className="h-4 w-4 shrink-0 text-tinta-400" />
+        <input
+          value={valor}
+          onChange={(e) => mudar(e.target.value)}
+          placeholder="Buscar por nome do cliente ou nº do pedido"
+          className="w-full bg-transparent text-sm outline-none"
+          aria-label="Buscar pedido"
+        />
+        {valor && (
+          <button type="button" onClick={() => mudar('')} className="text-tinta-400 hover:text-tinta-700" title="Limpar busca">
+            <X className="h-4 w-4" />
+          </button>
+        )}
+      </label>
+      {valor && (
+        <span className="text-sm text-tinta-500">
+          {achados} de {total} {total === 1 ? 'pedido' : 'pedidos'}
+        </span>
+      )}
+    </div>
+  )
+}
+
 const COLUNAS: { status: StatusPedido; titulo: string; cor: string }[] = [
   { status: 'recebido', titulo: 'Novos', cor: 'bg-sky-500' },
   { status: 'em_preparo', titulo: 'Em preparo', cor: 'bg-amber-500' },
@@ -37,20 +83,28 @@ const COLUNAS: { status: StatusPedido; titulo: string; cor: string }[] = [
 ]
 
 export function PainelPedidos({
-  pedidos,
-  finalizados = [],
+  pedidos: todos,
+  finalizados: finalizadosTodos = [],
   nfceAtiva = false,
 }: {
   pedidos: Pedido[]
   finalizados?: Pedido[]
   nfceAtiva?: boolean
 }) {
+  const [busca, setBusca] = useState('')
+  const total = todos.length + finalizadosTodos.length
+  const pedidos = filtrar(todos, busca)
+  const finalizados = filtrar(finalizadosTodos, busca)
   const aguardando = pedidos.filter((p) => p.status === 'aguardando_pagamento')
   const temEntrega = pedidos.some((p) => p.tipo_entrega === 'entrega')
   const colunas = temEntrega ? COLUNAS : COLUNAS.filter((c) => c.status !== 'saiu_para_entrega')
 
   return (
     <>
+      {total > 0 && (
+        <CampoBusca valor={busca} mudar={setBusca} total={total} achados={pedidos.length + finalizados.length} />
+      )}
+
       {aguardando.length > 0 && (
         <div className="mb-5">
           <h2 className="mb-2 flex items-center gap-2 text-sm font-bold text-tinta-500">
@@ -96,7 +150,7 @@ export function PainelPedidos({
         })}
       </div>
 
-      {pedidos.length === 0 && (
+      {pedidos.length === 0 && !busca && (
         <div className="mt-6">
           <Vazio
             titulo="Nenhum pedido em aberto"
@@ -136,16 +190,25 @@ export function PainelPedidos({
  * recolhido, do mais novo pro mais antigo: abre o pedido pra emitir a nota
  * fiscal, reimprimir o DANFE, o recibo ou a comanda.
  */
-export function PedidosDoDia({ pedidos, nfceAtiva = false }: { pedidos: Pedido[]; nfceAtiva?: boolean }) {
-  if (pedidos.length === 0) {
+export function PedidosDoDia({ pedidos: todos, nfceAtiva = false }: { pedidos: Pedido[]; nfceAtiva?: boolean }) {
+  const [busca, setBusca] = useState('')
+  if (todos.length === 0) {
     return <Vazio titulo="Nenhum pedido neste dia" descricao="Escolha outra data no calendário acima." />
   }
+  const pedidos = filtrar(todos, busca)
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      {[...pedidos].reverse().map((pedido) => (
-        <CartaoPedido key={pedido.id} pedido={pedido} nfceAtiva={nfceAtiva} recolhido />
-      ))}
-    </div>
+    <>
+      <CampoBusca valor={busca} mudar={setBusca} total={todos.length} achados={pedidos.length} />
+      {pedidos.length === 0 ? (
+        <p className="text-sm text-tinta-500">Nenhum pedido com “{busca}” neste dia.</p>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {[...pedidos].reverse().map((pedido) => (
+            <CartaoPedido key={pedido.id} pedido={pedido} nfceAtiva={nfceAtiva} recolhido />
+          ))}
+        </div>
+      )}
+    </>
   )
 }
 

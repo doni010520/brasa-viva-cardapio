@@ -232,7 +232,7 @@ function Caixa({ categorias }: { categorias: CategoriaComProdutos[] }) {
           </div>
 
           <div className="mt-4">
-            <Rotulo htmlFor="cliente">Nome do cliente (opcional, sai no recibo)</Rotulo>
+            <Rotulo htmlFor="cliente">Nome do cliente (opcional, sai no recibo e ajuda a achar o pedido depois)</Rotulo>
             <Campo
               id="cliente"
               value={clienteNome}
