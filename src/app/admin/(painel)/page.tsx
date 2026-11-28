@@ -1,8 +1,9 @@
 import { AtualizacaoAutomatica } from '@/components/loja/atualizacao-automatica'
-import { PainelPedidos } from '@/components/admin/painel-pedidos'
+import { PainelPedidos, PedidosDoDia } from '@/components/admin/painel-pedidos'
+import { SeletorDia } from '@/components/admin/seletor-dia'
 import { ChaveDaLoja } from '@/components/admin/chave-da-loja'
 import { buscarConfiguracoes, buscarHorarios, buscarPedidosDoPainel } from '@/lib/dados'
-import { estadoDaLoja, inicioDoDiaAtras } from '@/lib/tempo'
+import { doFusoParaInstante, estadoDaLoja, hojeIso, inicioDoDiaAtras } from '@/lib/tempo'
 import { moeda } from '@/lib/format'
 import { criarClienteAdmin, usuarioAdminAtual } from '@/lib/supabase/server'
 import { Cartao } from '@/components/ui'
@@ -29,9 +30,53 @@ async function resumoDeHoje() {
   }
 }
 
-export default async function PaginaPedidos() {
+/** 'YYYY-MM-DD' válido e que não está no futuro; senão, nada. */
+function diaEscolhido(bruto: string | undefined, hoje: string) {
+  if (!bruto || !/^\d{4}-\d{2}-\d{2}$/.test(bruto) || bruto > hoje) return null
+  const [ano, mes, dia] = bruto.split('-').map(Number)
+  const inicio = doFusoParaInstante(ano, mes, dia, 0, 0)
+  if (Number.isNaN(inicio.getTime())) return null
+  return { iso: bruto, inicio, fim: new Date(inicio.getTime() + 86400000) }
+}
+
+export default async function PaginaPedidos({
+  searchParams,
+}: {
+  searchParams: Promise<{ data?: string }>
+}) {
   const admin = await usuarioAdminAtual()
   if (!admin) redirect('/admin/login')
+
+  const hojeDia = hojeIso()
+  const escolhido = diaEscolhido((await searchParams).data, hojeDia)
+
+  // outro dia: só a lista daquele dia, sem painel ao vivo
+  if (escolhido && escolhido.iso !== hojeDia) {
+    const [doDia, config] = await Promise.all([
+      buscarPedidosDoPainel(undefined, escolhido.inicio.toISOString(), escolhido.fim.toISOString()),
+      buscarConfiguracoes(),
+    ])
+    const [ano, mes, dia] = escolhido.iso.split('-')
+    const validos = doDia.filter((p) => !['cancelado', 'aguardando_pagamento'].includes(p.status))
+    return (
+      <>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-black tracking-tight text-tinta-900">
+              Pedidos de {dia}/{mes}/{ano}
+            </h1>
+            <p className="text-sm text-tinta-500">
+              {validos.length} {validos.length === 1 ? 'pedido' : 'pedidos'}
+              {admin.ehDono && ` · ${moeda(validos.reduce((s, p) => s + p.total_centavos, 0))}`}
+              {' · '}toque no pedido para ver a nota fiscal e reimprimir.
+            </p>
+          </div>
+          <SeletorDia dia={escolhido.iso} hoje={hojeDia} />
+        </div>
+        <PedidosDoDia pedidos={doDia} nfceAtiva={config.nfce_ativa} />
+      </>
+    )
+  }
 
   const [pedidos, finalizados, config, horarios, hoje] = await Promise.all([
     buscarPedidosDoPainel([
@@ -62,11 +107,14 @@ export default async function PaginaPedidos() {
           </p>
         </div>
 
-        <ChaveDaLoja
-          abertaManual={config.aberto_manual}
-          abertaAgora={loja.aberta}
-          motivo={loja.motivo}
-        />
+        <div className="flex flex-wrap items-center gap-3">
+          <SeletorDia dia={hojeDia} hoje={hojeDia} />
+          <ChaveDaLoja
+            abertaManual={config.aberto_manual}
+            abertaAgora={loja.aberta}
+            motivo={loja.motivo}
+          />
+        </div>
       </div>
 
       <div

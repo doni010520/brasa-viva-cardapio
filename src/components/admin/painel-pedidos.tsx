@@ -131,6 +131,24 @@ export function PainelPedidos({
   )
 }
 
+/**
+ * Pedidos de um dia que já passou, escolhido no seletor de data. Tudo
+ * recolhido, do mais novo pro mais antigo: abre o pedido pra emitir a nota
+ * fiscal, reimprimir o DANFE, o recibo ou a comanda.
+ */
+export function PedidosDoDia({ pedidos, nfceAtiva = false }: { pedidos: Pedido[]; nfceAtiva?: boolean }) {
+  if (pedidos.length === 0) {
+    return <Vazio titulo="Nenhum pedido neste dia" descricao="Escolha outra data no calendário acima." />
+  }
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {[...pedidos].reverse().map((pedido) => (
+        <CartaoPedido key={pedido.id} pedido={pedido} nfceAtiva={nfceAtiva} recolhido />
+      ))}
+    </div>
+  )
+}
+
 function CartaoPedido({
   pedido,
   nfceAtiva,
