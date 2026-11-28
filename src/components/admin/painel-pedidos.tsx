@@ -208,10 +208,15 @@ function CartaoPedido({
     !['retirado', 'cancelado'].includes(pedido.status)
 
   return (
-    <Cartao className={`overflow-hidden ${atrasado ? 'border-marca-500' : ''}`}>
+    <Cartao
+      className={`overflow-hidden transition duration-150 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-tinta-900/5 ${
+        atrasado ? 'border-marca-500' : 'hover:border-tinta-300'
+      }`}
+    >
       <button
         onClick={() => setExpandido((v) => !v)}
-        className="flex w-full items-start justify-between gap-2 p-3.5 text-left"
+        title={expandido ? 'Recolher pedido' : 'Abrir pedido'}
+        className="flex w-full items-start justify-between gap-2 p-3.5 text-left transition-colors hover:bg-tinta-50"
       >
         <div className="min-w-0">
           <p className="flex items-center gap-2">

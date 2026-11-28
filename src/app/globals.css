@@ -1,5 +1,19 @@
 @import "tailwindcss";
 
+/*
+ * O Tailwind 4 tirou a "mãozinha" dos botões (cursor: default). No painel isso
+ * deixava o cartão do pedido com cara de não clicável (feedback do dono, 28/11/26).
+ */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  label:has(> input[type="date"]),
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+
 /* Paleta tirada da marca do cliente: preto carvão, vermelho brasa e branco. */
 @theme {
   --color-marca-50: #fff1f1;
