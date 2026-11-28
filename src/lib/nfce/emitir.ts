@@ -174,7 +174,12 @@ async function resolverPendente(nota: NotaFiscal): Promise<NotaFiscal | null> {
 
 export async function emitirNfce(
   pedidoId: string,
-  opcoes: { cpf?: string | null; pagamento?: CodigoPagamento | null; valorPagoCentavos?: number | null }
+  opcoes: {
+    cpf?: string | null
+    nome?: string | null
+    pagamento?: CodigoPagamento | null
+    valorPagoCentavos?: number | null
+  }
 ): Promise<ResultadoEmissao> {
   const supabase = criarClienteAdmin()
   const config = await buscarConfiguracoes()
@@ -248,6 +253,9 @@ export async function emitirNfce(
         descricao: pedido.forma_pagamento === 'online' ? 'Pagamento online' : undefined,
       },
       cpfConsumidor: opcoes.cpf?.replace(/\D/g, '') || null,
+      // o nome padrão do balcão não é nome de ninguém: não vai pra nota
+      nomeConsumidor:
+        opcoes.nome?.trim() || (pedido.cliente_nome !== 'Cliente do balcão' ? pedido.cliente_nome : null),
       entregaEmDomicilio: pedido.tipo_entrega === 'entrega',
       // entrega é sempre no município da loja (área de entrega por bairro)
       destinatario:

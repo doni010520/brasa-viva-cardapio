@@ -69,6 +69,8 @@ export type DadosNota = {
   totalCentavos: number
   pagamento: { codigo: CodigoPagamento; valorCentavos: number; descricao?: string }
   cpfConsumidor: string | null
+  /** nome ou razão social de quem pediu CPF/CNPJ na nota (vai em dest/xNome) */
+  nomeConsumidor?: string | null
   /** pedido entregue em casa (indPres 4) ou presencial (indPres 1) */
   entregaEmDomicilio: boolean
   /** cliente e endereço de entrega — obrigatório na NFC-e de entrega (indPres 4) */
@@ -303,8 +305,8 @@ export function montarNfce(d: DadosNota): NotaMontada {
           : '<idEstrangeiro/>') +
         (d.ambiente === 2
           ? tag('xNome', 'NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL')
-          : dd?.nome
-            ? tag('xNome', texto(dd.nome, 60))
+          : dd?.nome || d.nomeConsumidor
+            ? tag('xNome', texto((dd?.nome || d.nomeConsumidor) as string, 60))
             : '') +
         (dd
           ? '<enderDest>' +

@@ -15,6 +15,7 @@ const esquemaEmissao = z.object({
     .transform((v) => v.replace(/\D/g, ''))
     .refine((v) => v === '' || cpfValido(v) || cnpjValido(v), 'CPF ou CNPJ inválido.')
     .optional(),
+  nome: z.string().trim().max(60).optional(),
   pagamento: z.enum(Object.keys(FORMAS_PAGAMENTO) as [CodigoPagamento, ...CodigoPagamento[]]).optional(),
   valorPagoCentavos: z.number().int().nonnegative().optional(),
 })
@@ -48,9 +49,9 @@ export async function emitirNfceAction(entrada: z.input<typeof esquemaEmissao>):
 
   const analise = esquemaEmissao.safeParse(entrada)
   if (!analise.success) return { ok: false, erro: analise.error.issues[0]?.message ?? 'Dados inválidos.' }
-  const { pedidoId, cpf, pagamento, valorPagoCentavos } = analise.data
+  const { pedidoId, cpf, nome, pagamento, valorPagoCentavos } = analise.data
 
-  const resultado = await emitirNfce(pedidoId, { cpf: cpf || null, pagamento: pagamento ?? null, valorPagoCentavos })
+  const resultado = await emitirNfce(pedidoId, { cpf: cpf || null, nome: nome || null, pagamento: pagamento ?? null, valorPagoCentavos })
   revalidatePath('/admin')
   if (!resultado.ok) return { ok: false, erro: resultado.erro }
   return { ok: true, mensagem: `NFC-e nº ${resultado.nota.numero} autorizada. O DANFE foi para a impressora.` }

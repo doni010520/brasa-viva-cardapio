@@ -50,6 +50,7 @@ export function NotaFiscalPedido({ pedido }: { pedido: Pedido }) {
   const [enviando, enviar] = useTransition()
   const [aberto, setAberto] = useState(false)
   const [cpf, setCpf] = useState(pedido.cliente_cpf ? mascaraCpf(pedido.cliente_cpf) : '')
+  const [nome, setNome] = useState(pedido.cliente_nome === 'Cliente do balcão' ? '' : pedido.cliente_nome)
   const [forma, setForma] = useState('')
   const [recebido, setRecebido] = useState('')
   const [erro, setErro] = useState('')
@@ -75,6 +76,7 @@ export function NotaFiscalPedido({ pedido }: { pedido: Pedido }) {
       const r = await emitirNfceAction({
         pedidoId: pedido.id,
         cpf,
+        nome,
         pagamento: pagoOnline ? undefined : (forma as (typeof FORMAS)[number]['codigo']),
         valorPagoCentavos: forma === '01' && centavos && !Number.isNaN(centavos) ? centavos : undefined,
       })
@@ -177,6 +179,14 @@ export function NotaFiscalPedido({ pedido }: { pedido: Pedido }) {
             value={cpf}
             onChange={(e) => setCpf(mascaraCpf(e.target.value))}
           />
+          {cpf && (
+            <Campo
+              placeholder="Nome ou razão social na nota (opcional)"
+              value={nome}
+              maxLength={60}
+              onChange={(e) => setNome(e.target.value)}
+            />
+          )}
           {!pagoOnline && (
             <Selecao value={forma} onChange={(e) => setForma(e.target.value)}>
               <option value="">Como o cliente pagou?</option>

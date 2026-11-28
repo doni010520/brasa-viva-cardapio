@@ -435,6 +435,8 @@ export function danfeNfceEscpos(xml: string): Uint8Array {
         ? `CONSUMIDOR - CNPJ ${cnpjDest.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')}`
         : 'CONSUMIDOR NAO IDENTIFICADO'
   )
+  const nomeDest = desescapa(tagXml(xml.match(/<dest>([\s\S]*?)<\/dest>/)?.[1] ?? '', 'xNome'))
+  if (nomeDest && !homologacao) f.paragrafo(nomeDest)
   f.divisor()
 
   // VII — identificação e protocolo
