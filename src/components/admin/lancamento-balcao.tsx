@@ -1,9 +1,10 @@
 'use client'
 
-import { useMemo, useState, useTransition } from 'react'
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Banknote, CreditCard, Loader2, Minus, Plus, QrCode, Scale, Trash2 } from 'lucide-react'
+import { Banknote, CreditCard, Loader2, Minus, Plus, QrCode, Scale, ScanBarcode, Trash2 } from 'lucide-react'
 import { lancarPedidoBalcaoAction } from '@/app/admin/(painel)/balcao/acoes'
+import { lerTicketBalanca, pareceTicket, type TicketBalanca } from '@/lib/balanca'
 import { precoDaLinha, ProvedorCarrinho, type EntradaCarrinho } from '@/components/carrinho-contexto'
 import { ModalProduto } from '@/components/loja/modal-produto'
 import { Botao, Campo, Cartao, Rotulo } from '@/components/ui'
@@ -48,10 +49,57 @@ function Caixa({ categorias }: { categorias: CategoriaComProdutos[] }) {
   const [produtoAberto, setProdutoAberto] = useState<Produto | null>(null)
   const [erro, setErro] = useState('')
   const [ultimo, setUltimo] = useState<number | null>(null)
+  const [tickets, setTickets] = useState<TicketBalanca[]>([])
+  const [avisoTicket, setAvisoTicket] = useState('')
 
   const quiloCentavos = quilo ? paraCentavos(quilo) : 0
+  const totalTickets = tickets.reduce((s, t) => s + t.centavos, 0)
   const totalItens = itens.reduce((s, i) => s + precoDaLinha(i) * i.quantidade, 0)
-  const total = quiloCentavos + totalItens
+  const total = quiloCentavos + totalTickets + totalItens
+
+  /** Ticket da balança lido no leitor de código de barras (vem como 13 números + Enter). */
+  function lerTicket(codigo: string) {
+    const leitura = lerTicketBalanca(codigo)
+    if (!leitura.ok) {
+      setAvisoTicket(leitura.erro)
+      return
+    }
+    const t = leitura.ticket
+    setTickets((atuais) => {
+      if (atuais.some((a) => a.sequencial === t.sequencial)) {
+        setAvisoTicket(`O ticket ${t.sequencial} já está neste lançamento.`)
+        return atuais
+      }
+      setAvisoTicket('')
+      return [...atuais, t]
+    })
+  }
+  const lerTicketRef = useRef(lerTicket)
+  useEffect(() => {
+    lerTicketRef.current = lerTicket
+  })
+
+  // Leitor bipado com o cursor fora de um campo: o leitor "digita" muito
+  // rápido (poucos ms entre teclas), então junta a rajada e lê no Enter.
+  useEffect(() => {
+    let buffer = ''
+    let ultimaTecla = 0
+    function tecla(e: KeyboardEvent) {
+      const alvo = e.target as HTMLElement | null
+      if (alvo && ['INPUT', 'TEXTAREA', 'SELECT'].includes(alvo.tagName)) return
+      const agora = Date.now()
+      if (agora - ultimaTecla > 80) buffer = ''
+      ultimaTecla = agora
+      if (/^\d$/.test(e.key)) buffer += e.key
+      else if (e.key === 'Enter' && pareceTicket(buffer)) {
+        e.preventDefault()
+        lerTicketRef.current(buffer)
+        buffer = ''
+      }
+    }
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  }, [])
   const podeLancar = total > 0 && !lancando
 
   const produtos = useMemo(() => categorias.flatMap((c) => c.produtos), [categorias])
@@ -70,6 +118,8 @@ function Caixa({ categorias }: { categorias: CategoriaComProdutos[] }) {
 
   function limpar() {
     setQuilo('')
+    setTickets([])
+    setAvisoTicket('')
     setItens([])
     setClienteNome('')
     setMetodo('pix')
@@ -82,6 +132,7 @@ function Caixa({ categorias }: { categorias: CategoriaComProdutos[] }) {
     lancar(async () => {
       const resposta = await lancarPedidoBalcaoAction({
         quiloCentavos,
+        tickets: tickets.map((t) => t.codigo),
         itens: itens.map((i) => ({
           produtoId: i.produtoId,
           quantidade: i.quantidade,
@@ -109,7 +160,7 @@ function Caixa({ categorias }: { categorias: CategoriaComProdutos[] }) {
           <Rotulo htmlFor="quilo">
             <span className="flex items-center gap-1.5">
               <Scale className="h-4 w-4" />
-              Refeição no quilo — valor da balança
+              Refeição no quilo: passe o ticket da balança no leitor ou digite o valor
             </span>
           </Rotulo>
           <div className="mt-1 flex items-center gap-2">
@@ -119,14 +170,52 @@ function Caixa({ categorias }: { categorias: CategoriaComProdutos[] }) {
               inputMode="decimal"
               autoFocus
               value={quilo}
-              onChange={(e) => setQuilo(e.target.value)}
+              onChange={(e) => {
+                const valor = e.target.value
+                // o leitor cai aqui quando o cursor está no campo: 13 números = ticket
+                if (pareceTicket(valor)) {
+                  lerTicket(valor)
+                  setQuilo('')
+                } else setQuilo(valor)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.preventDefault()
+              }}
               placeholder="0,00"
               className="h-16 text-3xl font-black tabular-nums"
             />
           </div>
           <p className="mt-1.5 text-xs text-tinta-400">
-            Deixe em branco se a pessoa não pegou quilo (só bebida, por exemplo).
+            Com o leitor, o valor entra sozinho. Pode passar mais de um ticket (uma mesa com vários pratos).
+            Deixe em branco se a pessoa não pegou quilo.
           </p>
+          {avisoTicket && <p className="mt-2 text-sm font-medium text-marca-600">{avisoTicket}</p>}
+          {tickets.length > 0 && (
+            <ul className="mt-3 space-y-1.5">
+              {tickets.map((t) => (
+                <li
+                  key={t.sequencial}
+                  className="flex items-center justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <ScanBarcode className="h-4 w-4" />
+                    Ticket {t.sequencial}
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <strong className="tabular-nums">{moeda(t.centavos)}</strong>
+                    <button
+                      type="button"
+                      onClick={() => setTickets((a) => a.filter((x) => x.sequencial !== t.sequencial))}
+                      className="rounded-md p-1 text-emerald-700 hover:text-marca-600"
+                      aria-label={`Tirar o ticket ${t.sequencial}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </Cartao>
 
         <Cartao className="p-4">
@@ -169,6 +258,12 @@ function Caixa({ categorias }: { categorias: CategoriaComProdutos[] }) {
           <p className="font-bold text-tinta-900">Resumo</p>
 
           <ul className="mt-3 space-y-2 text-sm">
+            {tickets.map((t) => (
+              <li key={t.sequencial} className="flex justify-between gap-2">
+                <span className="text-tinta-700">Refeição no quilo (ticket {t.sequencial})</span>
+                <span className="font-semibold tabular-nums">{moeda(t.centavos)}</span>
+              </li>
+            ))}
             {quiloCentavos > 0 && (
               <li className="flex justify-between gap-2">
                 <span className="text-tinta-700">Refeição no quilo</span>
@@ -274,7 +369,7 @@ function Caixa({ categorias }: { categorias: CategoriaComProdutos[] }) {
             {lancando && <Loader2 className="h-4 w-4 animate-spin" />}
             Lançar {total > 0 && moeda(total)}
           </Botao>
-          {(quiloCentavos > 0 || itens.length > 0) && (
+          {(quiloCentavos > 0 || tickets.length > 0 || itens.length > 0) && (
             <Botao variante="fantasma" onClick={limpar} disabled={lancando} className="mt-2 w-full">
               Limpar
             </Botao>

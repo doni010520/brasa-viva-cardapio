@@ -2,7 +2,9 @@
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
+import { lerTicketBalanca, marcaDoTicket, type TicketBalanca } from '@/lib/balanca'
 import { conferirItens, type LinhaConferida } from '@/lib/montar-pedido'
+import { inicioDoDiaAtras } from '@/lib/tempo'
 import { criarClienteAdmin, exigirAdmin } from '@/lib/supabase/server'
 
 type Resposta = { ok: true; numero: number; pedidoId: string } | { ok: false; erro: string }
@@ -19,6 +21,8 @@ const esquemaLancamento = z.object({
       })
     )
     .max(40),
+  // tickets da balança lidos no leitor: o valor sai do CÓDIGO, conferido aqui
+  tickets: z.array(z.string().regex(/^\d{13}$/)).max(20).optional(),
   clienteNome: z.string().trim().max(80).optional(),
   metodo: z.enum(['pix', 'cartao', 'dinheiro']),
   observacoes: z.string().trim().max(300).optional(),
@@ -46,11 +50,43 @@ export async function lancarPedidoBalcaoAction(entrada: unknown): Promise<Respos
   }
   const dados = analise.data
 
-  if (dados.quiloCentavos === 0 && dados.itens.length === 0) {
+  // ------------------------------------------ tickets da balança
+  const tickets: TicketBalanca[] = []
+  for (const codigo of dados.tickets ?? []) {
+    const leitura = lerTicketBalanca(codigo)
+    if (!leitura.ok) return { ok: false, erro: leitura.erro }
+    if (tickets.some((t) => t.sequencial === leitura.ticket.sequencial)) {
+      return { ok: false, erro: `O ticket ${leitura.ticket.sequencial} foi lido duas vezes.` }
+    }
+    tickets.push(leitura.ticket)
+  }
+
+  if (dados.quiloCentavos === 0 && dados.itens.length === 0 && tickets.length === 0) {
     return { ok: false, erro: 'Digite o valor do quilo ou adicione um item.' }
   }
 
   const supabase = criarClienteAdmin()
+
+  // Ticket já lançado hoje não entra de novo: evita cobrar o mesmo prato duas vezes.
+  if (tickets.length) {
+    const { data: deHoje } = await supabase
+      .from('pedidos')
+      .select('numero, itens:pedido_itens(observacao)')
+      .eq('origem', 'balcao')
+      .neq('status', 'cancelado')
+      .gte('criado_em', inicioDoDiaAtras(0).toISOString())
+    for (const t of tickets) {
+      const repetido = (deHoje ?? []).find((p) =>
+        ((p.itens ?? []) as { observacao: string | null }[]).some((i) => i.observacao === marcaDoTicket(t.sequencial))
+      )
+      if (repetido) {
+        return {
+          ok: false,
+          erro: `O ticket ${t.sequencial} já foi lançado hoje no pedido #${String(repetido.numero).padStart(3, '0')}.`,
+        }
+      }
+    }
+  }
 
   // ------------------------------------------ itens do cardápio (preço do banco)
   let linhas: LinhaConferida[] = []
@@ -60,15 +96,30 @@ export async function lancarPedidoBalcaoAction(entrada: unknown): Promise<Respos
     linhas = conferencia.linhas
   }
 
-  // ------------------------------------------ o quilo (valor livre)
-  if (dados.quiloCentavos > 0) {
-    const { data: quilo } = await supabase
-      .from('produtos')
-      .select('id, nome')
-      .eq('modo_consumo', 'interno')
-      .eq('nome', 'Refeição no quilo')
-      .maybeSingle()
+  // ------------------------------------------ o quilo (valor livre ou do ticket)
+  const { data: quilo } =
+    dados.quiloCentavos > 0 || tickets.length
+      ? await supabase
+          .from('produtos')
+          .select('id, nome')
+          .eq('modo_consumo', 'interno')
+          .eq('nome', 'Refeição no quilo')
+          .maybeSingle()
+      : { data: null }
 
+  for (const t of tickets) {
+    linhas.push({
+      produto_id: quilo?.id ?? null,
+      produto_nome: quilo?.nome ?? 'Refeição no quilo',
+      quantidade: 1,
+      preco_unit_centavos: t.centavos,
+      opcoes: [],
+      observacao: marcaDoTicket(t.sequencial),
+      total_centavos: t.centavos,
+    })
+  }
+
+  if (dados.quiloCentavos > 0) {
     linhas.push({
       produto_id: quilo?.id ?? null,
       produto_nome: quilo?.nome ?? 'Refeição no quilo',
