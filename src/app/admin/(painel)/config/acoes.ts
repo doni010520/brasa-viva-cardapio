@@ -275,3 +275,42 @@ export async function testarSefazAction(): Promise<{ ok: boolean; mensagem: stri
     return { ok: false, mensagem: e instanceof Error ? e.message : String(e) }
   }
 }
+
+const esquemaComandaConfig = z.object({
+  linhas: z
+    .array(z.string().trim().max(22, 'Cada item cabe no máximo 22 letras.'))
+    .max(20, 'No máximo 20 itens.')
+    .transform((l) => l.filter(Boolean)),
+  cabecalho: z.string().trim().max(96).optional(),
+  rodape: z.string().trim().max(96).optional(),
+  logo: z.boolean(),
+})
+
+/** Itens, cabeçalho e rodapé da comanda de refeição impressa pelo sistema. */
+export async function salvarComandaConfigAction(entrada: unknown): Promise<Resposta> {
+  try {
+    await exigirDono()
+  } catch {
+    return { ok: false, erro: 'Só o dono pode fazer isso. Se a sessão expirou, entre de novo.' }
+  }
+  const analise = esquemaComandaConfig.safeParse(entrada)
+  if (!analise.success) return { ok: false, erro: analise.error.issues[0]?.message ?? 'Dados inválidos.' }
+  const d = analise.data
+  if (d.linhas.length === 0) return { ok: false, erro: 'Deixe pelo menos um item na comanda.' }
+
+  const supabase = criarClienteAdmin()
+  const { error } = await supabase
+    .from('configuracoes')
+    .update({
+      comanda_linhas: d.linhas.map((l) => l.toUpperCase()),
+      comanda_cabecalho: d.cabecalho || null,
+      comanda_rodape: d.rodape || null,
+      comanda_logo: d.logo,
+      atualizado_em: new Date().toISOString(),
+    })
+    .eq('id', 1)
+  if (error) return { ok: false, erro: 'Não consegui salvar a comanda.' }
+
+  revalidatePath('/admin', 'layout')
+  return { ok: true }
+}

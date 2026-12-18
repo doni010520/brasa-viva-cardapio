@@ -78,8 +78,13 @@ export async function GET(request: NextRequest) {
         centavos: comanda.valor_centavos,
         criadoEm: comanda.criado_em,
         codigoBarras: codigoComanda(comanda.numero, comanda.valor_centavos),
-        cabecalho: config.nome,
-        logo: { largura: LOGO_COMANDA.largura, altura: LOGO_COMANDA.altura, dados: Buffer.from(LOGO_COMANDA.base64, 'base64') },
+        cabecalho: config.comanda_cabecalho ?? config.nome,
+        rodape: config.comanda_rodape,
+        linhas: config.comanda_linhas,
+        logo:
+          config.comanda_logo === false
+            ? null
+            : { largura: LOGO_COMANDA.largura, altura: LOGO_COMANDA.altura, dados: Buffer.from(LOGO_COMANDA.base64, 'base64') },
       })
       comandas.push({
         id: trabalho.id,

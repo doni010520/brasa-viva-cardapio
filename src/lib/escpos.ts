@@ -502,7 +502,7 @@ export function danfeNfceEscpos(xml: string): Uint8Array {
   return f.bytes()
 }
 
-/** Linhas que o garçom marca à caneta — as mesmas do ticket da balança UPX. */
+/** Linhas padrão (as do ticket da balança UPX); o dono troca em Configurações. */
 export const LINHAS_COMANDA = [
   'CERV GARRAFA',
   'CERVEJA LATA',
@@ -529,13 +529,15 @@ export function comandaRefeicaoEscpos(c: {
   criadoEm: string
   codigoBarras: string
   cabecalho: string
+  rodape?: string | null
+  linhas?: string[]
   logo?: { largura: number; altura: number; dados: Uint8Array } | null
 }): Uint8Array {
   const f = new Fita()
   f.cmd(INICIALIZA).cmd(ALINHA_CENTRO)
 
   if (c.logo) f.raster(Math.ceil(c.logo.largura / 8), c.logo.altura, c.logo.dados).linha()
-  f.cmd(NEGRITO_ON).paragrafo(c.cabecalho.toUpperCase()).cmd(NEGRITO_OFF)
+  if (c.cabecalho.trim()) f.cmd(NEGRITO_ON).paragrafo(c.cabecalho.toUpperCase()).cmd(NEGRITO_OFF)
   f.linha()
 
   const data = new Date(c.criadoEm)
@@ -564,14 +566,16 @@ export function comandaRefeicaoEscpos(c: {
   f.linha(borda)
   f.cmd(NEGRITO_ON).linha(col(' DESCRICAO', '  QUANT.', '  VALOR')).cmd(NEGRITO_OFF)
   f.linha(borda)
-  for (const item of LINHAS_COMANDA) {
-    f.linha(col(` ${item}`, '', ''))
+  const linhas = c.linhas?.length ? c.linhas : LINHAS_COMANDA
+  for (const item of linhas) {
+    f.linha(col(` ${semAcento(item).toUpperCase().slice(0, 22)}`, '', ''))
     f.linha(borda)
   }
   f.linha(`|${' '.repeat(24)} ${'TOTAL'.padStart(10)}|${' '.repeat(10)}|`)
   f.linha(borda)
 
-  f.cmd(ALINHA_CENTRO).linha().linha('VOLTE SEMPRE')
+  f.cmd(ALINHA_CENTRO).linha()
+  if (c.rodape?.trim()) f.paragrafo(c.rodape.toUpperCase())
   f.linha().linha().linha()
   f.cmd(CORTAR)
   return f.bytes()

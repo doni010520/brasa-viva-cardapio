@@ -1,3 +1,4 @@
+import { ConfigComanda } from '@/components/admin/config-comanda'
 import { ConfigFiscal, type SituacaoCertificado } from '@/components/admin/config-fiscal'
 import { FormularioConfig } from '@/components/admin/formulario-config'
 import { carregarCertificado, certificadoConfigurado } from '@/lib/nfce/certificado'
@@ -64,6 +65,8 @@ export default async function PaginaConfig() {
         cscConfigurado={Boolean(process.env.NFCE_CSC_ID && process.env.NFCE_CSC_TOKEN)}
         pendencias={pendenciasNfce(config)}
       />
+
+      <ConfigComanda config={config} />
     </>
   )
 }

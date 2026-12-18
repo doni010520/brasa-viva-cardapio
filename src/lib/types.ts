@@ -135,6 +135,11 @@ export type Configuracoes = {
   nfce_ncm_padrao: string
   nfce_cfop_padrao: string
   nfce_csosn_padrao: string
+  /** Comanda de refeição: linhas pra marcar à caneta, cabeçalho, rodapé e logo */
+  comanda_linhas: string[]
+  comanda_cabecalho: string | null
+  comanda_rodape: string | null
+  comanda_logo: boolean
 }
 
 /**
