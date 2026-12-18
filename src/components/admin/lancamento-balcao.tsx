@@ -43,24 +43,24 @@ export function LancamentoBalcao({
     <button
       type="button"
       onClick={() => setModo(valor)}
-      className={`flex flex-1 items-center gap-3 rounded-2xl border-2 px-4 py-4 text-left transition ${
+      className={`flex flex-1 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition ${
         modo === valor
-          ? 'border-tinta-900 bg-tinta-900 text-white shadow-lg'
+          ? 'border-tinta-900 bg-tinta-900 text-white'
           : 'border-tinta-200 bg-white text-tinta-700 hover:border-tinta-400'
       }`}
     >
       {icone}
       <span>
-        <span className="block text-lg font-black">{titulo}</span>
-        <span className={`block text-sm ${modo === valor ? 'text-white/75' : 'text-tinta-500'}`}>{texto}</span>
+        <span className="block text-sm font-bold">{titulo}</span>
+        <span className={`block text-xs ${modo === valor ? 'text-white/75' : 'text-tinta-500'}`}>{texto}</span>
       </span>
     </button>
   )
   return (
     <ProvedorCarrinho>
       <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-        {aba('comanda', <Printer className="h-8 w-8 shrink-0" />, 'Imprimir comanda', 'Cliente chegando: buffet, almoço')}
-        {aba('caixa', <ScanBarcode className="h-8 w-8 shrink-0" />, 'Cobrar no caixa', 'Passar comanda ou ticket e receber')}
+        {aba('comanda', <Printer className="h-5 w-5 shrink-0" />, 'Imprimir comanda', 'Cliente chegando: buffet, almoço')}
+        {aba('caixa', <ScanBarcode className="h-5 w-5 shrink-0" />, 'Cobrar no caixa', 'Passar comanda ou ticket e receber')}
       </div>
       {modo === 'comanda' ? (
         <ComandaRefeicao categorias={categorias} categoriasRefeicao={categoriasRefeicao} />
@@ -435,8 +435,8 @@ function semOpcoes(p: Produto) {
 function Passo({ numero, titulo, children }: { numero: number; titulo: string; children: React.ReactNode }) {
   return (
     <section>
-      <h2 className="mb-3 flex items-center gap-3 text-xl font-black text-tinta-900">
-        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-tinta-900 text-base text-white">
+      <h2 className="mb-2 flex items-center gap-2 font-bold text-tinta-900">
+        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-tinta-900 text-xs text-white">
           {numero}
         </span>
         {titulo}
@@ -580,17 +580,17 @@ function ComandaRefeicao({
   }
 
   return (
-    <div className="mt-6 grid gap-6 lg:grid-cols-3">
-      <div className="space-y-8 lg:col-span-2">
+    <div className="mt-5 grid gap-4 lg:grid-cols-3">
+      <div className="space-y-6 lg:col-span-2">
         {feito && (
-          <p className="flex items-center gap-3 rounded-2xl bg-emerald-600 px-5 py-4 text-lg font-bold text-white">
-            <Check className="h-7 w-7 shrink-0" />
+          <p className="flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white">
+            <Check className="h-5 w-5 shrink-0" />
             {feito}
           </p>
         )}
 
         <Passo numero={1} titulo="Qual a refeição?">
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
+          <div className="flex flex-wrap gap-2">
             {refeicoes.map((r) => {
               const ativo = refeicao?.id === r.id
               return (
@@ -603,21 +603,21 @@ function ComandaRefeicao({
                     setFeito('')
                   }}
                   aria-pressed={ativo}
-                  className={`min-h-24 rounded-2xl border-2 p-4 text-left transition active:scale-[0.98] ${
+                  className={`rounded-xl border px-3 py-2 text-left text-sm transition ${
                     ativo
-                      ? 'border-emerald-600 bg-emerald-50 ring-4 ring-emerald-200'
+                      ? 'border-emerald-600 bg-emerald-50 ring-2 ring-emerald-200'
                       : 'border-tinta-200 bg-white hover:border-tinta-400'
                   }`}
                 >
                   {/* "2 PESSOAS" sozinho não diz nada: a categoria vai junto */}
-                  <span className="block text-xs font-bold tracking-wide text-tinta-400 uppercase">
+                  <span className="block text-[10px] font-bold tracking-wide text-tinta-400 uppercase">
                     {nomeCategoria.get(r.categoria_id ?? '') ?? ''}
                   </span>
                   <span className="flex items-start justify-between gap-2">
-                    <span className="text-lg leading-tight font-black text-tinta-900">{r.nome}</span>
-                    {ativo && <Check className="h-6 w-6 shrink-0 text-emerald-600" />}
+                    <span className="font-semibold text-tinta-900">{r.nome}</span>
+                    {ativo && <Check className="h-4 w-4 shrink-0 text-emerald-600" />}
                   </span>
-                  <span className="mt-1 block text-xl font-bold text-tinta-600 tabular-nums">
+                  <span className="block text-xs text-tinta-500 tabular-nums">
                     {moeda(r.preco_promo_centavos ?? r.preco_centavos)}
                   </span>
                 </button>
@@ -631,7 +631,7 @@ function ComandaRefeicao({
             Toque na categoria e depois no produto para somar. Se não pediu nada agora, pule: o garçom marca depois.
           </p>
           {/* categorias primeiro: poucos botões grandes; a escolhida abre os produtos */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+          <div className="flex flex-wrap gap-2">
             {outras.map((cat) => {
               const ativa = categoriaAberta === cat.id
               const qtd = cat.produtos.reduce((s, p) => s + qtdDe(p.id), 0)
@@ -640,7 +640,7 @@ function ComandaRefeicao({
                   key={cat.id}
                   type="button"
                   onClick={() => setCategoriaAberta(ativa ? null : cat.id)}
-                  className={`relative min-h-16 rounded-2xl border-2 px-4 py-3 text-left text-lg leading-tight font-black transition active:scale-[0.98] ${
+                  className={`relative rounded-xl border px-3 py-2 text-left text-sm font-semibold transition ${
                     ativa
                       ? 'border-tinta-900 bg-tinta-900 text-white'
                       : 'border-tinta-200 bg-white text-tinta-900 hover:border-tinta-400'
@@ -648,7 +648,7 @@ function ComandaRefeicao({
                 >
                   {cat.nome}
                   {qtd > 0 && (
-                    <span className="absolute -top-2 -right-2 flex h-8 min-w-8 items-center justify-center rounded-full bg-emerald-600 px-2 text-base font-black text-white tabular-nums">
+                    <span className="absolute -top-2 -right-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-600 px-1.5 text-xs font-bold text-white tabular-nums">
                       {qtd}
                     </span>
                   )}
@@ -656,44 +656,44 @@ function ComandaRefeicao({
               )
             })}
           </div>
-          <div className="mt-4">
+          <div className="mt-3">
             {outras
               .filter((cat) => cat.id === categoriaAberta)
               .map((cat) => (
-              <div key={cat.id} className="rounded-2xl bg-tinta-50 p-3">
-                <p className="mb-2 text-sm font-bold tracking-wide text-tinta-500 uppercase">{cat.nome}</p>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+              <div key={cat.id} className="rounded-xl bg-tinta-50 p-3">
+                <p className="mb-1.5 text-xs font-bold tracking-wide text-tinta-500 uppercase">{cat.nome}</p>
+                <div className="flex flex-wrap gap-2">
                   {cat.produtos.map((p) => {
                     const qtd = qtdDe(p.id)
                     return (
                       <div
                         key={p.id}
-                        className={`relative flex min-h-20 overflow-hidden rounded-2xl border-2 transition ${
+                        className={`relative flex overflow-hidden rounded-xl border text-sm transition ${
                           qtd ? 'border-emerald-600 bg-emerald-50' : 'border-tinta-200 bg-white hover:border-tinta-400'
                         }`}
                       >
                         <button
                           type="button"
                           onClick={() => tocarExtra(p)}
-                          className="flex-1 p-3 text-left active:scale-[0.98]"
+                          className="flex-1 px-3 py-2 text-left"
                         >
-                          <span className="block leading-tight font-bold text-tinta-900">{p.nome}</span>
-                          <span className="mt-0.5 block text-sm text-tinta-500 tabular-nums">
+                          <span className="block font-semibold text-tinta-900">{p.nome}</span>
+                          <span className="block text-xs text-tinta-500 tabular-nums">
                             {moeda(p.preco_promo_centavos ?? p.preco_centavos)}
                           </span>
                         </button>
                         {qtd > 0 && (
-                          <div className="flex flex-col items-center justify-between border-l-2 border-emerald-200 bg-white">
-                            <span className="flex h-10 w-12 items-center justify-center text-xl font-black text-emerald-700 tabular-nums">
+                          <div className="flex items-center border-l border-emerald-200 bg-white">
+                            <span className="flex h-full w-8 items-center justify-center font-bold text-emerald-700 tabular-nums">
                               {qtd}
                             </span>
                             <button
                               type="button"
                               onClick={() => tirarUm(p.id)}
-                              className="flex h-10 w-12 items-center justify-center text-tinta-500 hover:bg-marca-50 hover:text-marca-600"
+                              className="flex h-full w-8 items-center justify-center text-tinta-500 hover:bg-marca-50 hover:text-marca-600"
                               aria-label={`Tirar um ${p.nome}`}
                             >
-                              <Minus className="h-5 w-5" />
+                              <Minus className="h-4 w-4" />
                             </button>
                           </div>
                         )}
@@ -709,21 +709,21 @@ function ComandaRefeicao({
 
       {/* ---------------------------------------------- passo 3: conferir e imprimir */}
       <div>
-        <Cartao className="sticky top-28 space-y-4 p-5">
-          <h2 className="flex items-center gap-3 text-xl font-black text-tinta-900">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-tinta-900 text-base text-white">
+        <Cartao className="sticky top-28 space-y-3 p-4">
+          <h2 className="flex items-center gap-2 font-bold text-tinta-900">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-tinta-900 text-xs text-white">
               3
             </span>
             Imprimir
           </h2>
 
           {!refeicao ? (
-            <p className="rounded-xl bg-tinta-50 p-4 text-tinta-500">
+            <p className="rounded-lg bg-tinta-50 p-3 text-sm text-tinta-500">
               Escolha a refeição no passo 1. Para desmarcar, toque nela de novo.
             </p>
           ) : (
-            <ul className="space-y-2">
-              <li className="flex justify-between gap-2 text-lg font-bold">
+            <ul className="space-y-1.5 text-sm">
+              <li className="flex justify-between gap-2 font-semibold">
                 <span>{refeicao.nome}</span>
                 <span className="tabular-nums">{moeda(precoRefeicao)}</span>
               </li>
@@ -739,36 +739,36 @@ function ComandaRefeicao({
           )}
 
           {refeicao && extras.length === 0 && (
-            <div className="flex items-center justify-between gap-3 rounded-xl bg-tinta-50 p-3">
-              <span className="font-semibold text-tinta-700">Quantas pessoas?</span>
+            <div className="flex items-center justify-between gap-3 rounded-lg bg-tinta-50 p-2.5">
+              <span className="text-sm font-semibold text-tinta-700">Quantas pessoas?</span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setQuantidade((q) => Math.max(1, q - 1))}
-                  className="flex h-12 w-12 items-center justify-center rounded-xl border-2 border-tinta-200 bg-white text-tinta-700 active:scale-95"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-tinta-200 bg-white text-tinta-700"
                   aria-label="Menos uma"
                 >
-                  <Minus className="h-6 w-6" />
+                  <Minus className="h-4 w-4" />
                 </button>
-                <span className="w-10 text-center text-2xl font-black tabular-nums">{quantidade}</span>
+                <span className="w-7 text-center font-bold tabular-nums">{quantidade}</span>
                 <button
                   type="button"
                   onClick={() => setQuantidade((q) => Math.min(20, q + 1))}
-                  className="flex h-12 w-12 items-center justify-center rounded-xl border-2 border-tinta-200 bg-white text-tinta-700 active:scale-95"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-tinta-200 bg-white text-tinta-700"
                   aria-label="Mais uma"
                 >
-                  <Plus className="h-6 w-6" />
+                  <Plus className="h-4 w-4" />
                 </button>
               </div>
             </div>
           )}
           {refeicao && extras.length === 0 && quantidade > 1 && (
-            <p className="-mt-2 text-sm text-tinta-500">Sai uma comanda para cada pessoa.</p>
+            <p className="-mt-1 text-xs text-tinta-500">Sai uma comanda para cada pessoa.</p>
           )}
 
           {refeicao && (
             <div>
-              <label htmlFor="comanda-cliente" className="mb-1 block font-semibold text-tinta-700">
+              <label htmlFor="comanda-cliente" className="mb-1 block text-sm font-semibold text-tinta-700">
                 Nome do cliente
               </label>
               <input
@@ -778,27 +778,42 @@ function ComandaRefeicao({
                 placeholder="Ex.: Maria"
                 maxLength={60}
                 autoComplete="off"
-                className="h-14 w-full rounded-xl border-2 border-tinta-200 bg-white px-4 text-xl font-semibold outline-none focus:border-tinta-900"
+                className="h-10 w-full rounded-xl border border-tinta-200 bg-white px-3 text-sm outline-none focus:border-tinta-900"
               />
-              <p className="mt-1 text-sm text-tinta-500">Sai na comanda. Se o cliente perder o papel, o caixa acha pelo nome.</p>
+              <p className="mt-1 text-xs text-tinta-500">Sai na comanda. Se o cliente perder o papel, o caixa acha pelo nome.</p>
             </div>
           )}
 
           {refeicao && (
-            <div className="flex items-baseline justify-between border-t-2 border-tinta-200 pt-3">
-              <span className="text-lg font-bold">Total da comanda</span>
-              <span className="text-3xl font-black tabular-nums">{moeda(total)}</span>
+            <div className="space-y-1 border-t border-tinta-200 pt-3">
+              {quantidade > 1 && extras.length === 0 ? (
+                <>
+                  <div className="flex justify-between text-sm text-tinta-600">
+                    <span>Cada comanda</span>
+                    <span className="tabular-nums">{moeda(total)}</span>
+                  </div>
+                  <div className="flex items-baseline justify-between">
+                    <span className="font-bold">Total ({quantidade} comandas)</span>
+                    <span className="text-xl font-black tabular-nums">{moeda(total * quantidade)}</span>
+                  </div>
+                </>
+              ) : (
+                <div className="flex items-baseline justify-between">
+                  <span className="font-bold">Total da comanda</span>
+                  <span className="text-xl font-black tabular-nums">{moeda(total)}</span>
+                </div>
+              )}
             </div>
           )}
 
-          {erro && <p className="rounded-xl bg-marca-50 p-3 font-medium text-marca-600">{erro}</p>}
+          {erro && <p className="rounded-lg bg-marca-50 p-2.5 text-sm font-medium text-marca-600">{erro}</p>}
 
-          <Botao onClick={confirmar} disabled={!refeicao || imprimindo} className="h-16 w-full text-xl font-black">
-            {imprimindo ? <Loader2 className="h-6 w-6 animate-spin" /> : <Printer className="h-6 w-6" />}
+          <Botao onClick={confirmar} disabled={!refeicao || imprimindo} className="h-11 w-full">
+            {imprimindo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
             {quantidade > 1 && extras.length === 0 ? `Imprimir ${quantidade} comandas` : 'Imprimir comanda'}
           </Botao>
           {(refeicao || extras.length > 0) && (
-            <Botao variante="fantasma" onClick={recomecar} disabled={imprimindo} className="h-12 w-full">
+            <Botao variante="fantasma" onClick={recomecar} disabled={imprimindo} className="w-full">
               Começar de novo
             </Botao>
           )}
@@ -853,25 +868,25 @@ function ComandaPerdida({ aoEscolher }: { aoEscolher: (codigo: string) => void }
       <button
         type="button"
         onClick={abrir}
-        className="mt-3 flex items-center gap-2 rounded-xl border-2 border-dashed border-tinta-300 px-4 py-3 font-semibold text-tinta-700 hover:border-tinta-500"
+        className="mt-3 flex items-center gap-1.5 rounded-xl border border-dashed border-tinta-300 px-3 py-2 text-sm font-medium text-tinta-700 hover:border-tinta-500"
       >
-        <Search className="h-5 w-5" />
+        <Search className="h-4 w-4" />
         Comanda perdida? Procurar pelo nome
       </button>
     )
   }
 
   return (
-    <div className="mt-3 rounded-2xl border-2 border-tinta-200 bg-tinta-50 p-3">
+    <div className="mt-3 rounded-xl border border-tinta-200 bg-tinta-50 p-3">
       <div className="flex items-center gap-2">
         <input
           autoFocus
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
           placeholder="Digite o nome do cliente"
-          className="h-12 flex-1 rounded-xl border-2 border-tinta-200 bg-white px-3 text-lg outline-none focus:border-tinta-900"
+          className="h-10 flex-1 rounded-xl border border-tinta-200 bg-white px-3 text-sm outline-none focus:border-tinta-900"
         />
-        <Botao variante="fantasma" onClick={() => setAberto(false)} className="h-12">
+        <Botao variante="fantasma" onClick={() => setAberto(false)}>
           Fechar
         </Botao>
       </div>
@@ -888,15 +903,15 @@ function ComandaPerdida({ aoEscolher }: { aoEscolher: (codigo: string) => void }
                   aoEscolher(c.codigo)
                   setAberto(false)
                 }}
-                className="flex w-full items-center justify-between gap-3 rounded-xl border-2 border-tinta-200 bg-white px-4 py-3 text-left hover:border-emerald-600"
+                className="flex w-full items-center justify-between gap-3 rounded-xl border border-tinta-200 bg-white px-3 py-2 text-left text-sm hover:border-emerald-600"
               >
                 <span>
-                  <span className="block text-lg font-bold text-tinta-900">{c.clienteNome || 'Sem nome'}</span>
-                  <span className="block text-sm text-tinta-500">
+                  <span className="block font-semibold text-tinta-900">{c.clienteNome || 'Sem nome'}</span>
+                  <span className="block text-xs text-tinta-500">
                     Comanda {c.numero} · {c.descricao} · {horaCurta(c.hora)}
                   </span>
                 </span>
-                <span className="text-lg font-black tabular-nums">{moeda(c.valor)}</span>
+                <span className="font-bold tabular-nums">{moeda(c.valor)}</span>
               </button>
             </li>
           ))}
