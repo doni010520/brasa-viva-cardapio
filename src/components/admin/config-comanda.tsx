@@ -15,7 +15,13 @@ const MAX_LETRAS = 22
  * garçom marca à caneta (bebidas, sobremesa), cabeçalho, rodapé e logo.
  * Substitui o configurador da balança UPX, que travava em 10 itens.
  */
-export function ConfigComanda({ config }: { config: Configuracoes }) {
+export function ConfigComanda({
+  config,
+  categorias,
+}: {
+  config: Configuracoes
+  categorias: { id: string; nome: string }[]
+}) {
   const router = useRouter()
   const [salvando, salvar] = useTransition()
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null)
@@ -24,6 +30,7 @@ export function ConfigComanda({ config }: { config: Configuracoes }) {
   const [cabecalho, setCabecalho] = useState(config.comanda_cabecalho ?? config.nome)
   const [rodape, setRodape] = useState(config.comanda_rodape ?? '')
   const [logo, setLogo] = useState(config.comanda_logo ?? true)
+  const [deRefeicao, setDeRefeicao] = useState<string[]>(config.comanda_categorias_refeicao ?? [])
 
   function mudarLinha(i: number, valor: string) {
     setLinhas((l) => l.map((x, n) => (n === i ? valor.toUpperCase().slice(0, MAX_LETRAS) : x)))
@@ -41,7 +48,7 @@ export function ConfigComanda({ config }: { config: Configuracoes }) {
   function enviar() {
     setMsg(null)
     salvar(async () => {
-      const r = await salvarComandaConfigAction({ linhas, cabecalho, rodape, logo })
+      const r = await salvarComandaConfigAction({ linhas, cabecalho, rodape, logo, categoriasRefeicao: deRefeicao })
       setMsg(r.ok ? { ok: true, texto: 'Comanda salva. As próximas já saem assim.' } : { ok: false, texto: r.erro })
       router.refresh()
     })
@@ -63,6 +70,35 @@ export function ConfigComanda({ config }: { config: Configuracoes }) {
       <div className="grid gap-5 lg:grid-cols-2">
         {/* ---------------------------------------------- edição */}
         <div className="space-y-4">
+          <div>
+            <Rotulo>Quais categorias são refeição?</Rotulo>
+            <p className="text-xs text-tinta-500">
+              Aparecem no passo 1 da comanda (a refeição). As outras (bebidas, doces, porções) ficam no passo 2.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {categorias.map((c) => {
+                const marcada = deRefeicao.includes(c.id)
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() =>
+                      setDeRefeicao((atual) => (marcada ? atual.filter((x) => x !== c.id) : [...atual, c.id]))
+                    }
+                    className={`rounded-xl border-2 px-3 py-2 text-sm font-semibold transition ${
+                      marcada
+                        ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
+                        : 'border-tinta-200 bg-white text-tinta-600 hover:border-tinta-400'
+                    }`}
+                  >
+                    {marcada ? '✓ ' : ''}
+                    {c.nome}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
           <div>
             <Rotulo>Itens da comanda ({preenchidas.length} de {MAX_ITENS})</Rotulo>
             <ul className="mt-1 space-y-1.5">

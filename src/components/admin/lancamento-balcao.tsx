@@ -31,7 +31,13 @@ const METODOS: { valor: Metodo; rotulo: string; icone: typeof QrCode }[] = [
  * O ProvedorCarrinho aqui existe só para o modal não quebrar: o item não vai
  * para o carrinho do site, vai para o lançamento (via aoConfirmar).
  */
-export function LancamentoBalcao({ categorias }: { categorias: CategoriaComProdutos[] }) {
+export function LancamentoBalcao({
+  categorias,
+  categoriasRefeicao = [],
+}: {
+  categorias: CategoriaComProdutos[]
+  categoriasRefeicao?: string[]
+}) {
   const [modo, setModo] = useState<'comanda' | 'caixa'>('caixa')
   const aba = (valor: typeof modo, icone: React.ReactNode, titulo: string, texto: string) => (
     <button
@@ -56,7 +62,11 @@ export function LancamentoBalcao({ categorias }: { categorias: CategoriaComProdu
         {aba('comanda', <Printer className="h-8 w-8 shrink-0" />, 'Imprimir comanda', 'Cliente chegando: buffet, almoço')}
         {aba('caixa', <ScanBarcode className="h-8 w-8 shrink-0" />, 'Cobrar no caixa', 'Passar comanda ou ticket e receber')}
       </div>
-      {modo === 'comanda' ? <ComandaRefeicao categorias={categorias} /> : <Caixa categorias={categorias} />}
+      {modo === 'comanda' ? (
+        <ComandaRefeicao categorias={categorias} categoriasRefeicao={categoriasRefeicao} />
+      ) : (
+        <Caixa categorias={categorias} />
+      )}
     </ProvedorCarrinho>
   )
 }
@@ -442,23 +452,34 @@ function Passo({ numero, titulo, children }: { numero: number; titulo: string; c
  * 3) imprimir. O que for pedido depois o garçom marca à caneta e o caixa lança
  * ao passar a comanda no leitor.
  */
-function ComandaRefeicao({ categorias }: { categorias: CategoriaComProdutos[] }) {
+function ComandaRefeicao({
+  categorias,
+  categoriasRefeicao,
+}: {
+  categorias: CategoriaComProdutos[]
+  categoriasRefeicao: string[]
+}) {
   // Refeição = categoria em que tudo é servido só no salão (Buffet livre,
   // Almoço em família). Bebida "só no local" (ex.: refri de vidro) fica no
   // passo 2: por isso a regra é pela categoria inteira, não pelo produto.
-  const categoriasRefeicao = useMemo(
-    () => categorias.filter((c) => c.produtos.length > 0 && c.produtos.every((p) => p.modo_consumo === 'so_local')),
-    [categorias]
+  // O dono marca em Configurações quais categorias são refeição (buffet,
+  // marmitex, grelha...). Sem nada marcado, vale a regra antiga: categoria
+  // toda "só no local".
+  const deRefeicao = useMemo(
+    () =>
+      categoriasRefeicao.length
+        ? categorias.filter((c) => categoriasRefeicao.includes(c.id))
+        : categorias.filter((c) => c.produtos.length > 0 && c.produtos.every((p) => p.modo_consumo === 'so_local')),
+    [categorias, categoriasRefeicao]
   )
-  const refeicoes = useMemo(() => categoriasRefeicao.flatMap((c) => c.produtos), [categoriasRefeicao])
+  const refeicoes = useMemo(() => deRefeicao.flatMap((c) => c.produtos), [deRefeicao])
   // o resto do que se consome no salão: bebidas, sobremesas, porções
   const outras = useMemo(
     () =>
       categorias
-        .filter((c) => !categoriasRefeicao.includes(c))
-        .map((c) => ({ ...c, produtos: c.produtos.filter((p) => p.modo_consumo === 'ambos' || p.modo_consumo === 'so_local') }))
+        .filter((c) => !deRefeicao.includes(c))
         .filter((c) => c.produtos.length > 0),
-    [categorias, categoriasRefeicao]
+    [categorias, deRefeicao]
   )
 
   const [refeicao, setRefeicao] = useState<Produto | null>(null)

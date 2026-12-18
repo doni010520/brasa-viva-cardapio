@@ -284,6 +284,7 @@ const esquemaComandaConfig = z.object({
   cabecalho: z.string().trim().max(96).optional(),
   rodape: z.string().trim().max(96).optional(),
   logo: z.boolean(),
+  categoriasRefeicao: z.array(z.string().uuid()).max(50).default([]),
 })
 
 /** Itens, cabeçalho e rodapé da comanda de refeição impressa pelo sistema. */
@@ -306,6 +307,7 @@ export async function salvarComandaConfigAction(entrada: unknown): Promise<Respo
       comanda_cabecalho: d.cabecalho || null,
       comanda_rodape: d.rodape || null,
       comanda_logo: d.logo,
+      comanda_categorias_refeicao: d.categoriasRefeicao,
       atualizado_em: new Date().toISOString(),
     })
     .eq('id', 1)

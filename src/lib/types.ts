@@ -140,6 +140,8 @@ export type Configuracoes = {
   comanda_cabecalho: string | null
   comanda_rodape: string | null
   comanda_logo: boolean
+  /** categorias que aparecem como "refeição" no passo 1 da comanda */
+  comanda_categorias_refeicao: string[]
 }
 
 /**

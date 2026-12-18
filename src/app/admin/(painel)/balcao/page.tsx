@@ -1,5 +1,5 @@
 import { LancamentoBalcao } from '@/components/admin/lancamento-balcao'
-import { buscarCardapio } from '@/lib/dados'
+import { buscarCardapio, buscarConfiguracoes } from '@/lib/dados'
 
 export const dynamic = 'force-dynamic'
 
@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic'
  * pedido nasce pago. Aberta para atendente e dono — é operação de caixa.
  */
 export default async function PaginaBalcao() {
-  const categorias = await buscarCardapio(true)
+  const [categorias, config] = await Promise.all([buscarCardapio(true), buscarConfiguracoes()])
 
   // só o que dá para vender de fato: disponível e não-interno (o quilo tem campo próprio)
   const vendaveis = categorias
@@ -24,7 +24,7 @@ export default async function PaginaBalcao() {
       <p className="mt-1 text-sm text-tinta-500">
         Lançamento de quem já pagou aqui: refeição no quilo pela balança e o que mais levou.
       </p>
-      <LancamentoBalcao categorias={vendaveis} />
+      <LancamentoBalcao categorias={vendaveis} categoriasRefeicao={config.comanda_categorias_refeicao ?? []} />
     </>
   )
 }
