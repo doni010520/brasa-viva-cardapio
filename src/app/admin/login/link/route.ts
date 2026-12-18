@@ -10,19 +10,21 @@ import { criarClienteServidor } from '@/lib/supabase/server'
  * senha. Fica sob /admin/login porque o proxy deixa essa rota aberta.
  */
 export async function GET(request: NextRequest) {
+  // atrás do proxy o request.url é o endereço interno (0.0.0.0:3000)
+  const base = process.env.NEXT_PUBLIC_URL_BASE || request.nextUrl.origin
   const tokenHash = request.nextUrl.searchParams.get('token_hash') ?? ''
   const proximo = request.nextUrl.searchParams.get('proximo') ?? '/admin'
   const destino = proximo.startsWith('/admin') && !proximo.startsWith('//') ? proximo : '/admin'
 
   if (!/^[a-f0-9]{20,}$/i.test(tokenHash)) {
-    return NextResponse.redirect(new URL('/admin/login', request.url))
+    return NextResponse.redirect(new URL('/admin/login', base))
   }
 
   const supabase = await criarClienteServidor()
   const { error } = await supabase.auth.verifyOtp({ type: 'magiclink', token_hash: tokenHash })
   if (error) {
     // link já usado ou vencido: cai no login normal
-    return NextResponse.redirect(new URL('/admin/login', request.url))
+    return NextResponse.redirect(new URL('/admin/login', base))
   }
-  return NextResponse.redirect(new URL(destino, request.url))
+  return NextResponse.redirect(new URL(destino, base))
 }
