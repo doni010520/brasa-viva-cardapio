@@ -28,7 +28,11 @@ export type ConferenciaErro = { ok: false; erro: string }
  * Preço, disponibilidade e as regras de cada grupo de opções são conferidos
  * aqui — é o que impede alguém de forjar um pedido de R$ 0,01.
  */
-export async function conferirItens(itens: ItemEnviado[]): Promise<ConferenciaOk | ConferenciaErro> {
+export async function conferirItens(
+  itens: ItemEnviado[],
+  /** Balcão: um toque lança o produto; escolha obrigatória (ex.: carne do buffet) não é cobrada */
+  { dispensarMinimo = false }: { dispensarMinimo?: boolean } = {}
+): Promise<ConferenciaOk | ConferenciaErro> {
   if (!itens.length) return { ok: false, erro: 'Seu carrinho está vazio.' }
 
   const supabase = criarClienteAdmin()
@@ -65,7 +69,7 @@ export async function conferirItens(itens: ItemEnviado[]): Promise<ConferenciaOk
       const doGrupo = grupo.opcoes.filter((o) => contagem.has(o.id))
       const totalDoGrupo = doGrupo.reduce((s, o) => s + (contagem.get(o.id) ?? 0), 0)
 
-      if (totalDoGrupo < grupo.min_escolhas) {
+      if (!dispensarMinimo && totalDoGrupo < grupo.min_escolhas) {
         return { ok: false, erro: `Em "${produto.nome}", escolha: ${grupo.nome}.` }
       }
       if (totalDoGrupo > grupo.max_escolhas) {
@@ -114,7 +118,7 @@ export async function conferirItens(itens: ItemEnviado[]): Promise<ConferenciaOk
           0
         )
 
-      if (total < secao.min_escolhas) {
+      if (!dispensarMinimo && total < secao.min_escolhas) {
         return {
           ok: false,
           erro: `Em "${produto.nome}", escolha pelo menos ${secao.min_escolhas} em "${secao.nome}".`,

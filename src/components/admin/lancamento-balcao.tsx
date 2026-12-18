@@ -6,7 +6,6 @@ import { Banknote, Check, CreditCard, Loader2, Minus, Plus, Printer, QrCode, Sca
 import { comandasAbertasAction, imprimirComandaAction, lancarPedidoBalcaoAction } from '@/app/admin/(painel)/balcao/acoes'
 import { lerTicketBalanca, pareceTicket, rotuloDoTicket, type TicketBalanca } from '@/lib/balanca'
 import { precoDaLinha, ProvedorCarrinho, type EntradaCarrinho } from '@/components/carrinho-contexto'
-import { ModalProduto } from '@/components/loja/modal-produto'
 import { Botao, Campo, Cartao, Rotulo } from '@/components/ui'
 import { moeda, paraCentavos } from '@/lib/format'
 import { horaCurta } from '@/lib/tempo'
@@ -79,7 +78,6 @@ function Caixa({ categorias }: { categorias: CategoriaComProdutos[] }) {
   const [itens, setItens] = useState<EntradaCarrinho[]>([])
   const [clienteNome, setClienteNome] = useState('')
   const [metodo, setMetodo] = useState<Metodo>('pix')
-  const [produtoAberto, setProdutoAberto] = useState<Produto | null>(null)
   const [erro, setErro] = useState('')
   const [ultimo, setUltimo] = useState<number | null>(null)
   const [tickets, setTickets] = useState<TicketBalanca[]>([])
@@ -137,8 +135,13 @@ function Caixa({ categorias }: { categorias: CategoriaComProdutos[] }) {
 
   const produtos = useMemo(() => categorias.flatMap((c) => c.produtos), [categorias])
 
-  function adicionarItem(item: EntradaCarrinho) {
-    setItens((atuais) => [...atuais, item])
+  /** Um toque lança o produto (sem abrir opções); tocar de novo soma mais um. */
+  function adicionarProduto(p: Produto) {
+    setItens((atuais) => {
+      const i = atuais.findIndex((e) => e.produtoId === p.id && e.opcoes.length === 0)
+      if (i >= 0) return atuais.map((e, n) => (n === i ? { ...e, quantidade: e.quantidade + 1 } : e))
+      return [...atuais, entradaDe(p)]
+    })
   }
 
   function mudarQuantidade(indice: number, delta: number) {
@@ -255,7 +258,7 @@ function Caixa({ categorias }: { categorias: CategoriaComProdutos[] }) {
 
         <Cartao className="p-4">
           <p className="font-semibold text-tinta-900">Mais alguma coisa do cardápio?</p>
-          <p className="text-xs text-tinta-500">Toque no produto; opções e adicionais abrem como no site.</p>
+          <p className="text-xs text-tinta-500">Toque no produto para somar; tocar de novo soma mais um.</p>
 
           <div className="mt-3 space-y-3">
             {categorias.map((categoria) => (
@@ -268,7 +271,7 @@ function Caixa({ categorias }: { categorias: CategoriaComProdutos[] }) {
                     <button
                       key={produto.id}
                       type="button"
-                      onClick={() => setProdutoAberto(produto)}
+                      onClick={() => adicionarProduto(produto)}
                       className="rounded-xl border border-tinta-200 bg-white px-3 py-2 text-left text-sm transition hover:border-tinta-400 hover:bg-tinta-50"
                     >
                       <span className="block font-semibold text-tinta-900">{produto.nome}</span>
@@ -414,22 +417,22 @@ function Caixa({ categorias }: { categorias: CategoriaComProdutos[] }) {
         </Cartao>
       </div>
 
-      {produtoAberto && (
-        <ModalProduto
-          produto={produtoAberto}
-          lojaAberta
-          onFechar={() => setProdutoAberto(null)}
-          aoConfirmar={adicionarItem}
-        />
-      )}
     </div>
   )
 }
 
 
-/** Produto sem nenhuma escolha obrigatória/opcional entra com um toque. */
-function semOpcoes(p: Produto) {
-  return !(p.grupos_opcoes ?? []).some((g) => (g.opcoes ?? []).length > 0)
+/** No Balcão o produto entra com um toque, sem abrir as opções do site. */
+function entradaDe(p: Produto): EntradaCarrinho {
+  return {
+    produtoId: p.id,
+    nome: p.nome,
+    imagemUrl: p.imagem_url,
+    precoBaseCentavos: p.preco_promo_centavos ?? p.preco_centavos,
+    opcoes: [],
+    observacao: '',
+    quantidade: 1,
+  }
 }
 
 function Passo({ numero, titulo, children }: { numero: number; titulo: string; children: React.ReactNode }) {
@@ -486,7 +489,6 @@ function ComandaRefeicao({
   const [refeicao, setRefeicao] = useState<Produto | null>(null)
   const [extras, setExtras] = useState<EntradaCarrinho[]>([])
   const [quantidade, setQuantidade] = useState(1)
-  const [produtoAberto, setProdutoAberto] = useState<Produto | null>(null)
   const [categoriaAberta, setCategoriaAberta] = useState<string | null>(null)
   const [clienteNome, setClienteNome] = useState('')
   const [imprimindo, imprimir] = useTransition()
@@ -500,25 +502,10 @@ function ComandaRefeicao({
 
   function tocarExtra(p: Produto) {
     setFeito('')
-    if (!semOpcoes(p)) {
-      setProdutoAberto(p)
-      return
-    }
     setExtras((atuais) => {
       const i = atuais.findIndex((e) => e.produtoId === p.id && e.opcoes.length === 0)
       if (i >= 0) return atuais.map((e, n) => (n === i ? { ...e, quantidade: e.quantidade + 1 } : e))
-      return [
-        ...atuais,
-        {
-          produtoId: p.id,
-          nome: p.nome,
-          imagemUrl: p.imagem_url,
-          precoBaseCentavos: p.preco_promo_centavos ?? p.preco_centavos,
-          opcoes: [],
-          observacao: '',
-          quantidade: 1,
-        },
-      ]
+      return [...atuais, entradaDe(p)]
     })
     setQuantidade(1)
   }
@@ -820,17 +807,6 @@ function ComandaRefeicao({
         </Cartao>
       </div>
 
-      {produtoAberto && (
-        <ModalProduto
-          produto={produtoAberto}
-          lojaAberta
-          onFechar={() => setProdutoAberto(null)}
-          aoConfirmar={(item) => {
-            setExtras((a) => [...a, item])
-            setQuantidade(1)
-          }}
-        />
-      )}
     </div>
   )
 }

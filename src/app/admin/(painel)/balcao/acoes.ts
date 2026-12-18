@@ -128,7 +128,7 @@ export async function lancarPedidoBalcaoAction(entrada: unknown): Promise<Respos
   // ------------------------------------------ itens do cardápio (preço do banco)
   let linhas: LinhaConferida[] = []
   if (dados.itens.length) {
-    const conferencia = await conferirItens(dados.itens)
+    const conferencia = await conferirItens(dados.itens, { dispensarMinimo: true })
     if (!conferencia.ok) return { ok: false, erro: conferencia.erro }
     linhas = conferencia.linhas
   }
@@ -302,7 +302,7 @@ export async function imprimirComandaAction(
   // bebidas: preço do banco, como qualquer pedido
   let extras: LinhaConferida[] = []
   if (itens.length) {
-    const conferencia = await conferirItens(itens)
+    const conferencia = await conferirItens(itens, { dispensarMinimo: true })
     if (!conferencia.ok) return { ok: false, erro: conferencia.erro }
     extras = conferencia.linhas
   }
