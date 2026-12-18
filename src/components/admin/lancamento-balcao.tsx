@@ -473,6 +473,7 @@ function ComandaRefeicao({
     [categorias, categoriasRefeicao]
   )
   const refeicoes = useMemo(() => deRefeicao.flatMap((c) => c.produtos), [deRefeicao])
+  const nomeCategoria = useMemo(() => new Map(categorias.map((c) => [c.id, c.nome])), [categorias])
   // o resto do que se consome no salão: bebidas, sobremesas, porções
   const outras = useMemo(
     () =>
@@ -597,15 +598,21 @@ function ComandaRefeicao({
                   key={r.id}
                   type="button"
                   onClick={() => {
-                    setRefeicao(r)
+                    // tocar de novo na mesma desmarca
+                    setRefeicao(ativo ? null : r)
                     setFeito('')
                   }}
+                  aria-pressed={ativo}
                   className={`min-h-24 rounded-2xl border-2 p-4 text-left transition active:scale-[0.98] ${
                     ativo
                       ? 'border-emerald-600 bg-emerald-50 ring-4 ring-emerald-200'
                       : 'border-tinta-200 bg-white hover:border-tinta-400'
                   }`}
                 >
+                  {/* "2 PESSOAS" sozinho não diz nada: a categoria vai junto */}
+                  <span className="block text-xs font-bold tracking-wide text-tinta-400 uppercase">
+                    {nomeCategoria.get(r.categoria_id ?? '') ?? ''}
+                  </span>
                   <span className="flex items-start justify-between gap-2">
                     <span className="text-lg leading-tight font-black text-tinta-900">{r.nome}</span>
                     {ativo && <Check className="h-6 w-6 shrink-0 text-emerald-600" />}
@@ -619,7 +626,7 @@ function ComandaRefeicao({
           </div>
         </Passo>
 
-        <Passo numero={2} titulo="Já pediu bebida ou sobremesa? (opcional)">
+        <Passo numero={2} titulo="Pediu mais alguma coisa? (opcional)">
           <p className="-mt-1 mb-3 text-sm text-tinta-500">
             Toque na categoria e depois no produto para somar. Se não pediu nada agora, pule: o garçom marca depois.
           </p>
@@ -711,7 +718,9 @@ function ComandaRefeicao({
           </h2>
 
           {!refeicao ? (
-            <p className="rounded-xl bg-tinta-50 p-4 text-tinta-500">Escolha a refeição no passo 1.</p>
+            <p className="rounded-xl bg-tinta-50 p-4 text-tinta-500">
+              Escolha a refeição no passo 1. Para desmarcar, toque nela de novo.
+            </p>
           ) : (
             <ul className="space-y-2">
               <li className="flex justify-between gap-2 text-lg font-bold">
