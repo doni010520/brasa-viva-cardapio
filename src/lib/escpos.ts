@@ -1,5 +1,4 @@
 import QRCode from 'qrcode'
-import { FONTE_TABELA } from './fonte-comanda'
 import { moeda } from './format'
 import { dataHoraCurta, horaCurta } from './tempo'
 import { extraDaOpcao, rotuloOpcao } from './types'
@@ -30,6 +29,8 @@ const TAMANHO_NORMAL = [GS, 0x21, 0x00]
 const TAMANHO_DOBRO = [GS, 0x21, 0x11] // dobro de largura e altura
 const TAMANHO_ALTO = [GS, 0x21, 0x01]
 const CORTAR = [GS, 0x56, 0x42, 0x00] // corte parcial, com avanço
+const SUBLINHADO_ON = [ESC, 0x2d, 1]
+const SUBLINHADO_OFF = [ESC, 0x2d, 0]
 
 /**
  * Espaços "invisíveis" que precisam virar espaço comum.
@@ -572,66 +573,33 @@ export function comandaRefeicaoEscpos(c: {
   f.ean13(c.codigoBarras).linha(c.codigoBarras)
   f.linha()
 
-  // Tabela DESCRICAO | QUANT. | VALOR em letra 1,5 x 3,5 mm (escolha do dono),
-  // montada como imagem: a impressora só tem letra de 3 ou 6 mm de altura.
-  // 48 colunas; QUANT. mais larga que VALOR (é onde o garçom escreve).
+  // Tabela DESCRICAO | QUANT. | VALOR na fonte normal (48 colunas; a pequena
+  // ficou difícil de ler) com o separador desenhado como SUBLINHADO da
+  // própria linha: antes cada item gastava 2 linhas (texto + traço).
+  f.cmd(ALINHA_ESQ)
+  // QUANT. mais larga que VALOR: é onde o garçom risca/escreve
   const col = (a: string, b: string, cc: string) => `|${a.padEnd(23)}|${b.padEnd(13)}|${cc.padEnd(8)}|`
-  const linhasTabela: string[] = [col(' DESCRICAO', '   QUANT.', ' VALOR')]
+  const linhaDaTabela = (texto: string, negrito = false) => {
+    if (negrito) f.cmd(NEGRITO_ON)
+    f.cmd(SUBLINHADO_ON).linha(texto).cmd(SUBLINHADO_OFF)
+    if (negrito) f.cmd(NEGRITO_OFF)
+  }
+  f.cmd(SUBLINHADO_ON).linha(' '.repeat(48)).cmd(SUBLINHADO_OFF)
+  linhaDaTabela(col(' DESCRICAO', '   QUANT.', ' VALOR'), true)
   // já escolhido na impressão: sai preenchido
   for (const e of itensPreenchidos) {
     const nome = semAcento(e.nome).toUpperCase().slice(0, 21)
-    linhasTabela.push(col(` ${nome}`, `  ${e.quantidade}`, ` ${(e.total / 100).toFixed(2)}`))
+    linhaDaTabela(col(` ${nome}`, `  ${e.quantidade}`, ` ${(e.total / 100).toFixed(2)}`), true)
   }
   const linhas = c.linhas?.length ? c.linhas : LINHAS_COMANDA
-  for (const item of linhas) linhasTabela.push(col(` ${semAcento(item).toUpperCase().slice(0, 21)}`, '', ''))
+  for (const item of linhas) linhaDaTabela(col(` ${semAcento(item).toUpperCase().slice(0, 21)}`, '', ''))
   // linhas livres pro garçom escrever o que não está na lista
-  for (let i = 0; i < LINHAS_EM_BRANCO; i++) linhasTabela.push(col('', '', ''))
-  linhasTabela.push(`|${' '.repeat(23)} ${'TOTAL'.padStart(13)}|${' '.repeat(8)}|`)
-  const tabela = tabelaEmImagem(linhasTabela)
-  f.cmd(ALINHA_CENTRO).raster(tabela.bytesPorLinha, tabela.altura, tabela.dados)
+  for (let i = 0; i < LINHAS_EM_BRANCO; i++) linhaDaTabela(col('', '', ''))
+  linhaDaTabela(`|${' '.repeat(23)} ${'TOTAL'.padStart(13)}|${' '.repeat(8)}|`, true)
 
   f.cmd(ALINHA_CENTRO).linha()
   if (c.rodape?.trim()) f.paragrafo(c.rodape.toUpperCase())
   f.linha().linha().linha()
   f.cmd(CORTAR)
   return f.bytes()
-}
-
-/**
- * Desenha linhas de texto (até 48 colunas) como imagem com a FONTE_TABELA,
- * com um traço horizontal entre as linhas (a grade da tabela).
- */
-function tabelaEmImagem(linhas: string[]) {
-  const LARGURA_PONTOS = 576
-  const bytesPorLinha = LARGURA_PONTOS / 8
-  const glifos = Buffer.from(FONTE_TABELA.base64, 'base64')
-  const folga = 3 // pontos acima e abaixo da letra
-  const alturaLinha = FONTE_TABELA.altura + folga * 2 + 1 // +1 do traço
-  const altura = linhas.length * alturaLinha + 1
-  const dados = new Uint8Array(bytesPorLinha * altura)
-
-  const traco = (y: number) => dados.fill(0xff, y * bytesPorLinha, (y + 1) * bytesPorLinha)
-  const ponto = (x: number, y: number) => {
-    dados[y * bytesPorLinha + (x >> 3)] |= 0x80 >> (x & 7)
-  }
-
-  traco(0)
-  linhas.forEach((texto, n) => {
-    const topo = 1 + n * alturaLinha + folga
-    const limpo = semAcento(texto).slice(0, 48)
-    for (let i = 0; i < limpo.length; i++) {
-      const codigo = limpo.charCodeAt(i) - FONTE_TABELA.primeiro
-      if (codigo <= 0 || codigo > 94) continue // espaço ou fora da tabela
-      for (let y = 0; y < FONTE_TABELA.altura; y++) {
-        const base = (codigo * FONTE_TABELA.altura + y) * 2
-        const bits = (glifos[base] << 8) | glifos[base + 1]
-        if (!bits) continue
-        for (let x = 0; x < FONTE_TABELA.largura; x++) {
-          if (bits & (0x8000 >> x)) ponto(i * FONTE_TABELA.largura + x, topo + y)
-        }
-      }
-    }
-    traco(1 + (n + 1) * alturaLinha - 1)
-  })
-  return { bytesPorLinha, altura, dados }
 }
