@@ -29,6 +29,10 @@ const TAMANHO_NORMAL = [GS, 0x21, 0x00]
 const TAMANHO_DOBRO = [GS, 0x21, 0x11] // dobro de largura e altura
 const TAMANHO_ALTO = [GS, 0x21, 0x01]
 const CORTAR = [GS, 0x56, 0x42, 0x00] // corte parcial, com avanço
+const FONTE_PEQUENA = [ESC, 0x4d, 1] // fonte B: 64 colunas numa bobina de 80mm
+const FONTE_NORMAL = [ESC, 0x4d, 0]
+const SUBLINHADO_ON = [ESC, 0x2d, 1]
+const SUBLINHADO_OFF = [ESC, 0x2d, 0]
 
 /**
  * Espaços "invisíveis" que precisam virar espaço comum.
@@ -573,31 +577,29 @@ export function comandaRefeicaoEscpos(c: {
   f.ean13(c.codigoBarras).linha(c.codigoBarras)
   f.linha()
 
-  // tabela DESCRICAO | QUANT. | VALOR (48 colunas)
-  f.cmd(ALINHA_ESQ)
-  const col = (a: string, b: string, cc: string) => `|${a.padEnd(24)}|${b.padEnd(10)}|${cc.padEnd(10)}|`
-  const borda = `+${'-'.repeat(24)}+${'-'.repeat(10)}+${'-'.repeat(10)}+`
-  f.linha(borda)
-  f.cmd(NEGRITO_ON).linha(col(' DESCRICAO', '  QUANT.', '  VALOR')).cmd(NEGRITO_OFF)
-  f.linha(borda)
+  // Tabela DESCRICAO | QUANT. | VALOR na fonte pequena da impressora (64
+  // colunas) e com o separador desenhado como SUBLINHADO da própria linha:
+  // antes cada item gastava 2 linhas (texto + traço) e a comanda ficava longa.
+  f.cmd(ALINHA_ESQ).cmd(FONTE_PEQUENA)
+  const col = (a: string, b: string, cc: string) => `|${a.padEnd(40)}|${b.padEnd(10)}|${cc.padEnd(10)}|`
+  const linhaDaTabela = (texto: string, negrito = false) => {
+    if (negrito) f.cmd(NEGRITO_ON)
+    f.cmd(SUBLINHADO_ON).linha(texto).cmd(SUBLINHADO_OFF)
+    if (negrito) f.cmd(NEGRITO_OFF)
+  }
+  f.cmd(SUBLINHADO_ON).linha(' '.repeat(64)).cmd(SUBLINHADO_OFF)
+  linhaDaTabela(col(' DESCRICAO', '  QUANT.', '  VALOR'), true)
   // já escolhido na impressão: sai preenchido
   for (const e of extras) {
-    const nome = semAcento(e.nome).toUpperCase().slice(0, 22)
-    f.cmd(NEGRITO_ON).linha(col(` ${nome}`, `  ${e.quantidade}`, ` ${(e.total / 100).toFixed(2)}`)).cmd(NEGRITO_OFF)
-    f.linha(borda)
+    const nome = semAcento(e.nome).toUpperCase().slice(0, 38)
+    linhaDaTabela(col(` ${nome}`, `  ${e.quantidade}`, ` ${(e.total / 100).toFixed(2)}`), true)
   }
   const linhas = c.linhas?.length ? c.linhas : LINHAS_COMANDA
-  for (const item of linhas) {
-    f.linha(col(` ${semAcento(item).toUpperCase().slice(0, 22)}`, '', ''))
-    f.linha(borda)
-  }
+  for (const item of linhas) linhaDaTabela(col(` ${semAcento(item).toUpperCase().slice(0, 38)}`, '', ''))
   // linhas livres pro garçom escrever o que não está na lista
-  for (let i = 0; i < LINHAS_EM_BRANCO; i++) {
-    f.linha(col('', '', ''))
-    f.linha(borda)
-  }
-  f.linha(`|${' '.repeat(24)} ${'TOTAL'.padStart(10)}|${' '.repeat(10)}|`)
-  f.linha(borda)
+  for (let i = 0; i < LINHAS_EM_BRANCO; i++) linhaDaTabela(col('', '', ''))
+  linhaDaTabela(`|${' '.repeat(40)} ${'TOTAL'.padStart(10)}|${' '.repeat(10)}|`, true)
+  f.cmd(FONTE_NORMAL)
 
   f.cmd(ALINHA_CENTRO).linha()
   if (c.rodape?.trim()) f.paragrafo(c.rodape.toUpperCase())
