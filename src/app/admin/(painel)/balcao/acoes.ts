@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { lerTicketBalanca, marcaDoTicket, type TicketBalanca } from '@/lib/balanca'
+import { lerTicketBalanca, marcaDoTicket, rotuloDoTicket, type TicketBalanca } from '@/lib/balanca'
 import { conferirItens, type LinhaConferida } from '@/lib/montar-pedido'
 import { inicioDoDiaAtras } from '@/lib/tempo'
 import { criarClienteAdmin, exigirAdmin } from '@/lib/supabase/server'
@@ -55,8 +55,9 @@ export async function lancarPedidoBalcaoAction(entrada: unknown): Promise<Respos
   for (const codigo of dados.tickets ?? []) {
     const leitura = lerTicketBalanca(codigo)
     if (!leitura.ok) return { ok: false, erro: leitura.erro }
-    if (tickets.some((t) => t.sequencial === leitura.ticket.sequencial)) {
-      return { ok: false, erro: `O ticket ${leitura.ticket.sequencial} foi lido duas vezes.` }
+    // prefixo + sequencial identifica: ticket 00028 da balança ≠ comanda 00028 do sistema
+    if (tickets.some((t) => t.codigo.slice(0, 7) === leitura.ticket.codigo.slice(0, 7))) {
+      return { ok: false, erro: `${rotuloDoTicket(leitura.ticket)} foi lido duas vezes.` }
     }
     tickets.push(leitura.ticket)
   }
@@ -67,15 +68,37 @@ export async function lancarPedidoBalcaoAction(entrada: unknown): Promise<Respos
 
   const supabase = criarClienteAdmin()
 
-  // Ticket já lançado hoje não entra de novo: evita cobrar o mesmo prato duas vezes.
-  if (tickets.length) {
+  // Comanda do sistema: tem que existir, estar aberta e valer o que o código diz.
+  const comandasUsadas: { id: string; produto_id: string | null; descricao: string; t: TicketBalanca }[] = []
+  const deComanda = tickets.filter((t) => t.tipo === 'comanda')
+  if (deComanda.length) {
+    const { data: abertas } = await supabase
+      .from('comandas')
+      .select('id, numero, produto_id, descricao, valor_centavos')
+      .eq('status', 'aberta')
+      .order('criado_em', { ascending: false })
+      .limit(1000)
+    for (const t of deComanda) {
+      const comanda = (abertas ?? []).find(
+        (c) => String(Number(c.numero) % 100000).padStart(5, '0') === t.sequencial && c.valor_centavos === t.centavos
+      )
+      if (!comanda) {
+        return { ok: false, erro: `A comanda ${t.sequencial} já foi usada ou não existe. Confira com o cliente.` }
+      }
+      comandasUsadas.push({ id: comanda.id, produto_id: comanda.produto_id, descricao: comanda.descricao, t })
+    }
+  }
+
+  // Ticket da balança já lançado hoje não entra de novo: evita cobrar o mesmo prato duas vezes.
+  const daBalanca = tickets.filter((t) => t.tipo === 'balanca')
+  if (daBalanca.length) {
     const { data: deHoje } = await supabase
       .from('pedidos')
       .select('numero, itens:pedido_itens(observacao)')
       .eq('origem', 'balcao')
       .neq('status', 'cancelado')
       .gte('criado_em', inicioDoDiaAtras(0).toISOString())
-    for (const t of tickets) {
+    for (const t of daBalanca) {
       const repetido = (deHoje ?? []).find((p) =>
         ((p.itens ?? []) as { observacao: string | null }[]).some((i) => i.observacao === marcaDoTicket(t.sequencial))
       )
@@ -98,7 +121,7 @@ export async function lancarPedidoBalcaoAction(entrada: unknown): Promise<Respos
 
   // ------------------------------------------ o quilo (valor livre ou do ticket)
   const { data: quilo } =
-    dados.quiloCentavos > 0 || tickets.length
+    dados.quiloCentavos > 0 || daBalanca.length
       ? await supabase
           .from('produtos')
           .select('id, nome')
@@ -107,7 +130,20 @@ export async function lancarPedidoBalcaoAction(entrada: unknown): Promise<Respos
           .maybeSingle()
       : { data: null }
 
-  for (const t of tickets) {
+  for (const c of comandasUsadas) {
+    linhas.push({
+      // produto apagado depois da impressão: a linha segue só com o nome (como o quilo)
+      produto_id: c.produto_id as string,
+      produto_nome: c.descricao,
+      quantidade: 1,
+      preco_unit_centavos: c.t.centavos,
+      opcoes: [],
+      observacao: `Comanda ${c.t.sequencial}`,
+      total_centavos: c.t.centavos,
+    })
+  }
+
+  for (const t of daBalanca) {
     linhas.push({
       produto_id: quilo?.id ?? null,
       produto_nome: quilo?.nome ?? 'Refeição no quilo',
@@ -169,6 +205,17 @@ export async function lancarPedidoBalcaoAction(entrada: unknown): Promise<Respos
     return { ok: false, erro: 'Não consegui registrar os itens. Tente de novo.' }
   }
 
+  // a comanda vale uma vez só
+  if (comandasUsadas.length) {
+    await supabase
+      .from('comandas')
+      .update({ status: 'lancada', pedido_id: pedido.id, lancada_em: new Date().toISOString() })
+      .in(
+        'id',
+        comandasUsadas.map((c) => c.id)
+      )
+  }
+
   await supabase.from('pedido_eventos').insert({
     pedido_id: pedido.id,
     para: 'recebido',
@@ -181,4 +228,53 @@ export async function lancarPedidoBalcaoAction(entrada: unknown): Promise<Respos
 
   revalidatePath('/admin')
   return { ok: true, numero: pedido.numero, pedidoId: pedido.id }
+}
+
+const esquemaComanda = z.object({
+  produtoId: z.string().uuid(),
+  quantidade: z.number().int().min(1).max(20),
+})
+
+/**
+ * Imprime comanda de refeição (buffet livre, almoço em família...): uma por
+ * pessoa/mesa, com o preço do cardápio no código de barras. Não cria pedido:
+ * o pedido nasce no caixa, quando a comanda é lida junto com as bebidas.
+ */
+export async function imprimirComandaAction(
+  entrada: unknown
+): Promise<{ ok: true; numeros: number[] } | { ok: false; erro: string }> {
+  try {
+    await exigirAdmin()
+  } catch {
+    return { ok: false, erro: 'Sessão expirada. Entre de novo.' }
+  }
+  const analise = esquemaComanda.safeParse(entrada)
+  if (!analise.success) return { ok: false, erro: 'Dados inválidos.' }
+  const { produtoId, quantidade } = analise.data
+
+  const supabase = criarClienteAdmin()
+  const { data: produto } = await supabase
+    .from('produtos')
+    .select('id, nome, preco_centavos, preco_promo_centavos, disponivel')
+    .eq('id', produtoId)
+    .maybeSingle()
+  if (!produto || !produto.disponivel) return { ok: false, erro: 'Essa refeição não está disponível.' }
+  const valor = produto.preco_promo_centavos ?? produto.preco_centavos
+  if (!valor || valor > 99999) return { ok: false, erro: 'Valor da refeição fora do que cabe na comanda.' }
+
+  const { data: criadas, error } = await supabase
+    .from('comandas')
+    .insert(Array.from({ length: quantidade }, () => ({ produto_id: produto.id, descricao: produto.nome, valor_centavos: valor })))
+    .select('id, numero')
+  if (error || !criadas?.length) {
+    console.error('[comanda] falha ao criar', error)
+    return { ok: false, erro: 'Não consegui criar a comanda. Tente de novo.' }
+  }
+
+  const { error: erroFila } = await supabase
+    .from('impressoes')
+    .insert(criadas.map((c) => ({ comanda_id: c.id, via: 'comanda' })))
+  if (erroFila) return { ok: false, erro: 'Comanda criada, mas não consegui mandar pra impressora.' }
+
+  return { ok: true, numeros: criadas.map((c) => Number(c.numero)) }
 }

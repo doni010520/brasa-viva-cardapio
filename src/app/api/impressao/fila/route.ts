@@ -1,7 +1,9 @@
 import type { NextRequest } from 'next/server'
 import { z } from 'zod'
 import { buscarConfiguracoes } from '@/lib/dados'
-import { comandaEscpos, danfeNfceEscpos, reciboEscpos } from '@/lib/escpos'
+import { codigoComanda } from '@/lib/balanca'
+import { comandaEscpos, comandaRefeicaoEscpos, danfeNfceEscpos, reciboEscpos } from '@/lib/escpos'
+import { LOGO_COMANDA } from '@/lib/logo-comanda'
 import { criarClienteAdmin } from '@/lib/supabase/server'
 import type { Pedido } from '@/lib/types'
 
@@ -42,7 +44,7 @@ export async function GET(request: NextRequest) {
 
   const { data: pendentes, error } = await supabase
     .from('impressoes')
-    .select('id, pedido_id, via, tentativas')
+    .select('id, pedido_id, comanda_id, via, tentativas')
     .eq('status', 'pendente')
     .lt('tentativas', MAX_TENTATIVAS)
     .order('criado_em', { ascending: true })
@@ -59,6 +61,36 @@ export async function GET(request: NextRequest) {
 
   const comandas = []
   for (const trabalho of pendentes) {
+    // comanda de refeição: ainda não tem pedido, nasce no caixa
+    if (trabalho.comanda_id) {
+      const { data: comanda } = await supabase
+        .from('comandas')
+        .select('numero, descricao, valor_centavos, criado_em')
+        .eq('id', trabalho.comanda_id)
+        .maybeSingle()
+      if (!comanda) {
+        await supabase.from('impressoes').update({ status: 'erro', erro: 'comanda não encontrada' }).eq('id', trabalho.id)
+        continue
+      }
+      const bytes = comandaRefeicaoEscpos({
+        numero: comanda.numero,
+        descricao: comanda.descricao,
+        centavos: comanda.valor_centavos,
+        criadoEm: comanda.criado_em,
+        codigoBarras: codigoComanda(comanda.numero, comanda.valor_centavos),
+        cabecalho: config.nome,
+        logo: { largura: LOGO_COMANDA.largura, altura: LOGO_COMANDA.altura, dados: Buffer.from(LOGO_COMANDA.base64, 'base64') },
+      })
+      comandas.push({
+        id: trabalho.id,
+        pedido: `C${String(comanda.numero % 100000).padStart(5, '0')}`,
+        via: trabalho.via,
+        escpos: Buffer.from(bytes).toString('base64'),
+      })
+      await supabase.from('impressoes').update({ tentativas: trabalho.tentativas + 1 }).eq('id', trabalho.id)
+      continue
+    }
+
     const { data } = await supabase
       .from('pedidos')
       .select('*, itens:pedido_itens(*)')

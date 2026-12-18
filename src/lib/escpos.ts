@@ -139,6 +139,45 @@ class Fita {
     ])
   }
 
+  /** Imagem 1 bit já pronta (GS v 0). Mesmo comando do QR: toda térmica imprime. */
+  raster(bytesPorLinha: number, altura: number, dados: ArrayLike<number>) {
+    this.cmd([GS, 0x76, 0x30, 0x00, bytesPorLinha & 0xff, bytesPorLinha >> 8, altura & 0xff, altura >> 8])
+    for (let i = 0; i < dados.length; i++) this.partes.push(dados[i])
+    return this
+  }
+
+  /**
+   * Código de barras EAN-13 desenhado como imagem (não pelo comando GS k, pelo
+   * mesmo motivo do QR). `modulo` = pontos por barra fina.
+   */
+  ean13(codigo: string, modulo = 3, altura = 80) {
+    const L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011']
+    const G = ['0100111', '0110011', '0011011', '0100001', '0011101', '0111001', '0000101', '0010001', '0001001', '0010111']
+    const R = ['1110010', '1100110', '1101100', '1000010', '1011100', '1001110', '1010000', '1000100', '1001000', '1110100']
+    const PARIDADE = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL']
+    const d = codigo.split('').map(Number)
+    let barras = '101'
+    for (let i = 1; i <= 6; i++) barras += (PARIDADE[d[0]][i - 1] === 'L' ? L : G)[d[i]]
+    barras += '01010'
+    for (let i = 7; i <= 12; i++) barras += R[d[i]]
+    barras += '101'
+
+    const margem = 10 // zona de silêncio, em módulos
+    const largura = (barras.length + margem * 2) * modulo
+    const bytesPorLinha = Math.ceil(largura / 8)
+    const linha = new Array<number>(bytesPorLinha).fill(0)
+    for (let b = 0; b < barras.length; b++) {
+      if (barras[b] !== '1') continue
+      for (let p = 0; p < modulo; p++) {
+        const x = (margem + b) * modulo + p
+        linha[x >> 3] |= 0x80 >> (x & 7)
+      }
+    }
+    const dados: number[] = []
+    for (let y = 0; y < altura; y++) dados.push(...linha)
+    return this.raster(bytesPorLinha, altura, dados)
+  }
+
   bytes() {
     return Uint8Array.from(this.partes)
   }
@@ -458,6 +497,81 @@ export function danfeNfceEscpos(xml: string): Uint8Array {
   const info = tagXml(xml, 'infCpl')
   if (info) f.paragrafo(desescapa(info))
 
+  f.linha().linha().linha()
+  f.cmd(CORTAR)
+  return f.bytes()
+}
+
+/** Linhas que o garçom marca à caneta — as mesmas do ticket da balança UPX. */
+export const LINHAS_COMANDA = [
+  'CERV GARRAFA',
+  'CERVEJA LATA',
+  'REFRIGERANTE',
+  'DEL VALE',
+  'SUCO',
+  'SUCO MISTO',
+  'H2O',
+  'AGUA GARRAFA',
+  'AGUA COM GAS',
+  'SOBREMESA',
+]
+
+/**
+ * Comanda de refeição (buffet livre, almoço em família...), no mesmo estilo
+ * do ticket da balança UPX: logo, SEQ/data/hora, TOTAL grande, código de
+ * barras e a tabela pra marcar bebidas. O código de barras é lido no Balcão
+ * pelo mesmo leitor do ticket da balança.
+ */
+export function comandaRefeicaoEscpos(c: {
+  numero: number
+  descricao: string
+  centavos: number
+  criadoEm: string
+  codigoBarras: string
+  cabecalho: string
+  logo?: { largura: number; altura: number; dados: Uint8Array } | null
+}): Uint8Array {
+  const f = new Fita()
+  f.cmd(INICIALIZA).cmd(ALINHA_CENTRO)
+
+  if (c.logo) f.raster(Math.ceil(c.logo.largura / 8), c.logo.altura, c.logo.dados).linha()
+  f.cmd(NEGRITO_ON).paragrafo(c.cabecalho.toUpperCase()).cmd(NEGRITO_OFF)
+  f.linha()
+
+  const data = new Date(c.criadoEm)
+  const partes = new Intl.DateTimeFormat('pt-BR', {
+    timeZone: process.env.NEXT_PUBLIC_FUSO_HORARIO || 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    year: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).formatToParts(data)
+  const p = (t: string) => partes.find((x) => x.type === t)?.value ?? ''
+  f.cmd(ALINHA_ESQ)
+  f.linha(`SEQ.: ${String(c.numero % 100000).padStart(5, '0')}   DATA: ${p('day')}.${p('month')}.${p('year')}   HORA: ${p('hour')}:${p('minute')}`)
+  f.cmd(NEGRITO_ON).linha(c.descricao.toUpperCase()).cmd(NEGRITO_OFF)
+
+  f.cmd(ALINHA_CENTRO)
+  f.cmd(TAMANHO_DOBRO).cmd(NEGRITO_ON).linha(`TOTAL R$: ${(c.centavos / 100).toFixed(2)}`).cmd(NEGRITO_OFF).cmd(TAMANHO_NORMAL)
+  f.ean13(c.codigoBarras).linha(c.codigoBarras)
+  f.linha()
+
+  // tabela DESCRICAO | QUANT. | VALOR (48 colunas)
+  f.cmd(ALINHA_ESQ)
+  const col = (a: string, b: string, cc: string) => `|${a.padEnd(24)}|${b.padEnd(10)}|${cc.padEnd(10)}|`
+  const borda = `+${'-'.repeat(24)}+${'-'.repeat(10)}+${'-'.repeat(10)}+`
+  f.linha(borda)
+  f.cmd(NEGRITO_ON).linha(col(' DESCRICAO', '  QUANT.', '  VALOR')).cmd(NEGRITO_OFF)
+  f.linha(borda)
+  for (const item of LINHAS_COMANDA) {
+    f.linha(col(` ${item}`, '', ''))
+    f.linha(borda)
+  }
+  f.linha(`|${' '.repeat(24)} ${'TOTAL'.padStart(10)}|${' '.repeat(10)}|`)
+  f.linha(borda)
+
+  f.cmd(ALINHA_CENTRO).linha().linha('VOLTE SEMPRE')
   f.linha().linha().linha()
   f.cmd(CORTAR)
   return f.bytes()

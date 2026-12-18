@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Banknote, CreditCard, Loader2, Minus, Plus, QrCode, Scale, ScanBarcode, Trash2 } from 'lucide-react'
-import { lancarPedidoBalcaoAction } from '@/app/admin/(painel)/balcao/acoes'
-import { lerTicketBalanca, pareceTicket, type TicketBalanca } from '@/lib/balanca'
+import { Banknote, CreditCard, Loader2, Minus, Plus, Printer, QrCode, Scale, ScanBarcode, Trash2, UtensilsCrossed } from 'lucide-react'
+import { imprimirComandaAction, lancarPedidoBalcaoAction } from '@/app/admin/(painel)/balcao/acoes'
+import { lerTicketBalanca, pareceTicket, rotuloDoTicket, type TicketBalanca } from '@/lib/balanca'
 import { precoDaLinha, ProvedorCarrinho, type EntradaCarrinho } from '@/components/carrinho-contexto'
 import { ModalProduto } from '@/components/loja/modal-produto'
 import { Botao, Campo, Cartao, Rotulo } from '@/components/ui'
@@ -66,8 +66,8 @@ function Caixa({ categorias }: { categorias: CategoriaComProdutos[] }) {
     }
     const t = leitura.ticket
     setTickets((atuais) => {
-      if (atuais.some((a) => a.sequencial === t.sequencial)) {
-        setAvisoTicket(`O ticket ${t.sequencial} já está neste lançamento.`)
+      if (atuais.some((a) => a.codigo.slice(0, 7) === t.codigo.slice(0, 7))) {
+        setAvisoTicket(`${rotuloDoTicket(t)} já está neste lançamento.`)
         return atuais
       }
       setAvisoTicket('')
@@ -103,6 +103,8 @@ function Caixa({ categorias }: { categorias: CategoriaComProdutos[] }) {
   const podeLancar = total > 0 && !lancando
 
   const produtos = useMemo(() => categorias.flatMap((c) => c.produtos), [categorias])
+  // refeição servida no restaurante (buffet livre, almoço em família...) sai em comanda
+  const refeicoes = useMemo(() => produtos.filter((p) => p.modo_consumo === 'so_local'), [produtos])
 
   function adicionarItem(item: EntradaCarrinho) {
     setItens((atuais) => [...atuais, item])
@@ -156,6 +158,8 @@ function Caixa({ categorias }: { categorias: CategoriaComProdutos[] }) {
     <div className="mt-5 grid gap-4 lg:grid-cols-5">
       {/* ------------------------------------------------ o lançamento */}
       <div className="space-y-4 lg:col-span-3">
+        <ComandaRefeicao refeicoes={refeicoes} />
+
         <Cartao className="p-4">
           <Rotulo htmlFor="quilo">
             <span className="flex items-center gap-1.5">
@@ -194,20 +198,20 @@ function Caixa({ categorias }: { categorias: CategoriaComProdutos[] }) {
             <ul className="mt-3 space-y-1.5">
               {tickets.map((t) => (
                 <li
-                  key={t.sequencial}
+                  key={t.codigo}
                   className="flex items-center justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900"
                 >
                   <span className="flex items-center gap-1.5">
                     <ScanBarcode className="h-4 w-4" />
-                    Ticket {t.sequencial}
+                    {rotuloDoTicket(t)}
                   </span>
                   <span className="flex items-center gap-2">
                     <strong className="tabular-nums">{moeda(t.centavos)}</strong>
                     <button
                       type="button"
-                      onClick={() => setTickets((a) => a.filter((x) => x.sequencial !== t.sequencial))}
+                      onClick={() => setTickets((a) => a.filter((x) => x.codigo !== t.codigo))}
                       className="rounded-md p-1 text-emerald-700 hover:text-marca-600"
-                      aria-label={`Tirar o ticket ${t.sequencial}`}
+                      aria-label={`Tirar ${rotuloDoTicket(t)}`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -259,8 +263,10 @@ function Caixa({ categorias }: { categorias: CategoriaComProdutos[] }) {
 
           <ul className="mt-3 space-y-2 text-sm">
             {tickets.map((t) => (
-              <li key={t.sequencial} className="flex justify-between gap-2">
-                <span className="text-tinta-700">Refeição no quilo (ticket {t.sequencial})</span>
+              <li key={t.codigo} className="flex justify-between gap-2">
+                <span className="text-tinta-700">
+                  {t.tipo === 'comanda' ? `Refeição (${rotuloDoTicket(t)})` : `Refeição no quilo (${rotuloDoTicket(t)})`}
+                </span>
                 <span className="font-semibold tabular-nums">{moeda(t.centavos)}</span>
               </li>
             ))}
@@ -386,5 +392,107 @@ function Caixa({ categorias }: { categorias: CategoriaComProdutos[] }) {
         />
       )}
     </div>
+  )
+}
+
+/**
+ * Comanda de refeição: o cliente escolhe buffet livre (ou outra refeição do
+ * salão), a atendente imprime e ele leva pra mesa. O garçom marca bebidas à
+ * caneta; no caixa a comanda é lida no leitor, como o ticket da balança.
+ */
+function ComandaRefeicao({ refeicoes }: { refeicoes: Produto[] }) {
+  const [escolhida, setEscolhida] = useState<Produto | null>(null)
+  const [quantidade, setQuantidade] = useState(1)
+  const [imprimindo, imprimir] = useTransition()
+  const [aviso, setAviso] = useState('')
+  const [erro, setErro] = useState('')
+
+  if (refeicoes.length === 0) return null
+
+  function confirmar() {
+    if (!escolhida) return
+    setErro('')
+    setAviso('')
+    imprimir(async () => {
+      const r = await imprimirComandaAction({ produtoId: escolhida.id, quantidade })
+      if (!r.ok) {
+        setErro(r.erro)
+        return
+      }
+      const nums = r.numeros.map((n) => String(n % 100000).padStart(5, '0'))
+      setAviso(
+        `${nums.length === 1 ? 'Comanda' : 'Comandas'} ${nums.join(', ')} ${nums.length === 1 ? 'foi' : 'foram'} pra impressora.`
+      )
+      setEscolhida(null)
+      setQuantidade(1)
+    })
+  }
+
+  return (
+    <Cartao className="p-4">
+      <p className="flex items-center gap-1.5 font-semibold text-tinta-900">
+        <UtensilsCrossed className="h-4 w-4" />
+        Comanda de refeição
+      </p>
+      <p className="text-xs text-tinta-500">
+        Pra quem vai comer no salão sem balança (buffet livre, almoço em família). O cliente leva a comanda pra mesa e
+        paga no caixa passando ela no leitor.
+      </p>
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        {refeicoes.map((r) => (
+          <button
+            key={r.id}
+            type="button"
+            onClick={() => {
+              setEscolhida(r)
+              setAviso('')
+            }}
+            className={`rounded-xl border px-3 py-2 text-left text-sm transition ${
+              escolhida?.id === r.id
+                ? 'border-tinta-900 bg-tinta-900 text-white'
+                : 'border-tinta-200 bg-white hover:border-tinta-400 hover:bg-tinta-50'
+            }`}
+          >
+            <span className="block font-semibold">{r.nome}</span>
+            <span className={`block text-xs ${escolhida?.id === r.id ? 'text-white/80' : 'text-tinta-500'}`}>
+              {moeda(r.preco_promo_centavos ?? r.preco_centavos)}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {escolhida && (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <span className="text-sm text-tinta-600">Quantas comandas?</span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setQuantidade((q) => Math.max(1, q - 1))}
+              className="rounded-md border border-tinta-200 bg-white p-1.5 text-tinta-600"
+              aria-label="Menos"
+            >
+              <Minus className="h-4 w-4" />
+            </button>
+            <span className="w-8 text-center font-bold tabular-nums">{quantidade}</span>
+            <button
+              type="button"
+              onClick={() => setQuantidade((q) => Math.min(20, q + 1))}
+              className="rounded-md border border-tinta-200 bg-white p-1.5 text-tinta-600"
+              aria-label="Mais"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+          </div>
+          <Botao onClick={confirmar} disabled={imprimindo} className="py-2">
+            {imprimindo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
+            Imprimir {quantidade > 1 ? `${quantidade} comandas` : 'comanda'}
+          </Botao>
+        </div>
+      )}
+
+      {aviso && <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">{aviso}</p>}
+      {erro && <p className="mt-3 text-sm font-medium text-marca-600">{erro}</p>}
+    </Cartao>
   )
 }

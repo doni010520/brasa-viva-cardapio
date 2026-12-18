@@ -20,6 +20,17 @@ export type TicketBalanca = {
   codigo: string
   sequencial: string
   centavos: number
+  /** 'balanca' = ticket da UPX (prefixo 20); 'comanda' = comanda impressa pelo sistema (prefixo 21) */
+  tipo: 'balanca' | 'comanda'
+}
+
+/** Prefixo das comandas do sistema; a balança UPX usa 20. */
+export const PREFIXO_COMANDA = '21'
+
+/** Código de barras da comanda do sistema: 2 1 NNNNN TTTTT D. */
+export function codigoComanda(numero: number, centavos: number) {
+  const doze = `${PREFIXO_COMANDA}${String(numero % 100000).padStart(5, '0')}${String(centavos).padStart(5, '0')}`
+  return doze + digitoEan13(doze)
 }
 
 export type LeituraTicket = { ok: true; ticket: TicketBalanca } | { ok: false; erro: string }
@@ -52,10 +63,16 @@ export function lerTicketBalanca(texto: string): LeituraTicket {
         'O ticket veio sem valor. No programa da balança, o código de barras tem que estar em "Prefixos + Sequencial + Total a pagar".',
     }
   }
-  return { ok: true, ticket: { codigo, sequencial, centavos } }
+  const tipo = codigo.slice(0, 2) === PREFIXO_COMANDA ? 'comanda' : 'balanca'
+  return { ok: true, ticket: { codigo, sequencial, centavos, tipo } }
 }
 
 /** Texto gravado na linha do pedido: é por ele que o sistema percebe ticket repetido. */
 export function marcaDoTicket(sequencial: string) {
   return `Ticket da balança ${sequencial}`
+}
+
+/** Como o ticket aparece pra atendente. */
+export function rotuloDoTicket(t: TicketBalanca) {
+  return t.tipo === 'comanda' ? `Comanda ${t.sequencial}` : `Ticket ${t.sequencial}`
 }
