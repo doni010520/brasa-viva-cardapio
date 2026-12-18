@@ -64,7 +64,8 @@ export function ConfigComanda({
       </h2>
       <p className="text-sm text-tinta-500">
         A comanda que sai no Balcão para buffet livre e almoço em família. Os itens abaixo viram as linhas que o garçom
-        marca à caneta (quantidade e valor). Vale para as próximas comandas impressas.
+        marca à caneta (quantidade e valor). No fim sempre saem 3 linhas em branco para escrever o que não estiver na
+        lista. Vale para as próximas comandas impressas.
       </p>
 
       <div className="grid gap-5 lg:grid-cols-2">
@@ -204,6 +205,13 @@ export function ConfigComanda({
                 {preenchidas.map((l, i) => (
                   <tr key={i}>
                     <td className="border border-tinta-400 px-1">{l}</td>
+                    <td className="border border-tinta-400" />
+                    <td className="border border-tinta-400" />
+                  </tr>
+                ))}
+                {[0, 1, 2].map((i) => (
+                  <tr key={`vazia-${i}`}>
+                    <td className="border border-tinta-400 px-1">&nbsp;</td>
                     <td className="border border-tinta-400" />
                     <td className="border border-tinta-400" />
                   </tr>

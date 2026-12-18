@@ -502,6 +502,9 @@ export function danfeNfceEscpos(xml: string): Uint8Array {
   return f.bytes()
 }
 
+/** Linhas vazias no fim da tabela da comanda, pra escrever à mão. */
+export const LINHAS_EM_BRANCO = 3
+
 /** Linhas padrão (as do ticket da balança UPX); o dono troca em Configurações. */
 export const LINHAS_COMANDA = [
   'CERV GARRAFA',
@@ -586,6 +589,11 @@ export function comandaRefeicaoEscpos(c: {
   const linhas = c.linhas?.length ? c.linhas : LINHAS_COMANDA
   for (const item of linhas) {
     f.linha(col(` ${semAcento(item).toUpperCase().slice(0, 22)}`, '', ''))
+    f.linha(borda)
+  }
+  // linhas livres pro garçom escrever o que não está na lista
+  for (let i = 0; i < LINHAS_EM_BRANCO; i++) {
+    f.linha(col('', '', ''))
     f.linha(borda)
   }
   f.linha(`|${' '.repeat(24)} ${'TOTAL'.padStart(10)}|${' '.repeat(10)}|`)
