@@ -528,9 +528,12 @@ export function comandaRefeicaoEscpos(c: {
   centavos: number
   criadoEm: string
   codigoBarras: string
+  clienteNome?: string | null
   cabecalho: string
   rodape?: string | null
   linhas?: string[]
+  /** refeição (1º) + bebidas já escolhidas na impressão */
+  itens?: { nome: string; quantidade: number; total: number }[]
   logo?: { largura: number; altura: number; dados: Uint8Array } | null
 }): Uint8Array {
   const f = new Fita()
@@ -552,7 +555,15 @@ export function comandaRefeicaoEscpos(c: {
   const p = (t: string) => partes.find((x) => x.type === t)?.value ?? ''
   f.cmd(ALINHA_ESQ)
   f.linha(`SEQ.: ${String(c.numero % 100000).padStart(5, '0')}   DATA: ${p('day')}.${p('month')}.${p('year')}   HORA: ${p('hour')}:${p('minute')}`)
-  f.cmd(NEGRITO_ON).linha(c.descricao.toUpperCase()).cmd(NEGRITO_OFF)
+  if (c.clienteNome?.trim()) {
+    f.cmd(TAMANHO_ALTO).cmd(NEGRITO_ON).linha(`CLIENTE: ${semAcento(c.clienteNome).toUpperCase().slice(0, 38)}`).cmd(NEGRITO_OFF).cmd(TAMANHO_NORMAL)
+  }
+  const [refeicao, ...extras] = c.itens ?? []
+  if (refeicao) {
+    f.cmd(NEGRITO_ON).linhaDupla(c.descricao.toUpperCase(), (refeicao.total / 100).toFixed(2)).cmd(NEGRITO_OFF)
+  } else {
+    f.cmd(NEGRITO_ON).linha(c.descricao.toUpperCase()).cmd(NEGRITO_OFF)
+  }
 
   f.cmd(ALINHA_CENTRO)
   f.cmd(TAMANHO_DOBRO).cmd(NEGRITO_ON).linha(`TOTAL R$: ${(c.centavos / 100).toFixed(2)}`).cmd(NEGRITO_OFF).cmd(TAMANHO_NORMAL)
@@ -566,6 +577,12 @@ export function comandaRefeicaoEscpos(c: {
   f.linha(borda)
   f.cmd(NEGRITO_ON).linha(col(' DESCRICAO', '  QUANT.', '  VALOR')).cmd(NEGRITO_OFF)
   f.linha(borda)
+  // já escolhido na impressão: sai preenchido
+  for (const e of extras) {
+    const nome = semAcento(e.nome).toUpperCase().slice(0, 22)
+    f.cmd(NEGRITO_ON).linha(col(` ${nome}`, `  ${e.quantidade}`, ` ${(e.total / 100).toFixed(2)}`)).cmd(NEGRITO_OFF)
+    f.linha(borda)
+  }
   const linhas = c.linhas?.length ? c.linhas : LINHAS_COMANDA
   for (const item of linhas) {
     f.linha(col(` ${semAcento(item).toUpperCase().slice(0, 22)}`, '', ''))

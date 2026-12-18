@@ -65,7 +65,7 @@ export async function GET(request: NextRequest) {
     if (trabalho.comanda_id) {
       const { data: comanda } = await supabase
         .from('comandas')
-        .select('numero, descricao, valor_centavos, criado_em')
+        .select('numero, descricao, valor_centavos, criado_em, itens, cliente_nome')
         .eq('id', trabalho.comanda_id)
         .maybeSingle()
       if (!comanda) {
@@ -78,9 +78,13 @@ export async function GET(request: NextRequest) {
         centavos: comanda.valor_centavos,
         criadoEm: comanda.criado_em,
         codigoBarras: codigoComanda(comanda.numero, comanda.valor_centavos),
+        clienteNome: comanda.cliente_nome,
         cabecalho: config.comanda_cabecalho ?? config.nome,
         rodape: config.comanda_rodape,
         linhas: config.comanda_linhas,
+        itens: ((comanda.itens ?? []) as { produto_nome: string; quantidade: number; total_centavos: number }[]).map(
+          (i) => ({ nome: i.produto_nome, quantidade: i.quantidade, total: i.total_centavos })
+        ),
         logo:
           config.comanda_logo === false
             ? null

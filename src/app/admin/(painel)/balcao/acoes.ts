@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { lerTicketBalanca, marcaDoTicket, rotuloDoTicket, type TicketBalanca } from '@/lib/balanca'
+import { codigoComanda, lerTicketBalanca, marcaDoTicket, rotuloDoTicket, type TicketBalanca } from '@/lib/balanca'
 import { conferirItens, type LinhaConferida } from '@/lib/montar-pedido'
 import { inicioDoDiaAtras } from '@/lib/tempo'
 import { criarClienteAdmin, exigirAdmin } from '@/lib/supabase/server'
@@ -69,12 +69,19 @@ export async function lancarPedidoBalcaoAction(entrada: unknown): Promise<Respos
   const supabase = criarClienteAdmin()
 
   // Comanda do sistema: tem que existir, estar aberta e valer o que o código diz.
-  const comandasUsadas: { id: string; produto_id: string | null; descricao: string; t: TicketBalanca }[] = []
+  const comandasUsadas: {
+    id: string
+    produto_id: string | null
+    descricao: string
+    itens: LinhaConferida[]
+    clienteNome: string | null
+    t: TicketBalanca
+  }[] = []
   const deComanda = tickets.filter((t) => t.tipo === 'comanda')
   if (deComanda.length) {
     const { data: abertas } = await supabase
       .from('comandas')
-      .select('id, numero, produto_id, descricao, valor_centavos')
+      .select('id, numero, produto_id, descricao, valor_centavos, itens, cliente_nome')
       .eq('status', 'aberta')
       .order('criado_em', { ascending: false })
       .limit(1000)
@@ -85,7 +92,14 @@ export async function lancarPedidoBalcaoAction(entrada: unknown): Promise<Respos
       if (!comanda) {
         return { ok: false, erro: `A comanda ${t.sequencial} já foi usada ou não existe. Confira com o cliente.` }
       }
-      comandasUsadas.push({ id: comanda.id, produto_id: comanda.produto_id, descricao: comanda.descricao, t })
+      comandasUsadas.push({
+        id: comanda.id,
+        produto_id: comanda.produto_id,
+        descricao: comanda.descricao,
+        itens: (comanda.itens ?? []) as LinhaConferida[],
+        clienteNome: comanda.cliente_nome,
+        t,
+      })
     }
   }
 
@@ -131,6 +145,13 @@ export async function lancarPedidoBalcaoAction(entrada: unknown): Promise<Respos
       : { data: null }
 
   for (const c of comandasUsadas) {
+    // comanda com itens gravados (refeição + bebidas escolhidas na impressão)
+    if (c.itens.length) {
+      c.itens.forEach((item, i) =>
+        linhas.push({ ...item, observacao: i === 0 ? `Comanda ${c.t.sequencial}` : item.observacao })
+      )
+      continue
+    }
     linhas.push({
       // produto apagado depois da impressão: a linha segue só com o nome (como o quilo)
       produto_id: c.produto_id as string,
@@ -173,7 +194,8 @@ export async function lancarPedidoBalcaoAction(entrada: unknown): Promise<Respos
   const { data: pedido, error: erroPedido } = await supabase
     .from('pedidos')
     .insert({
-      cliente_nome: dados.clienteNome || 'Cliente do balcão',
+      // sem nome digitado no caixa, vale o nome que foi pra comanda
+      cliente_nome: dados.clienteNome || comandasUsadas.find((c) => c.clienteNome)?.clienteNome || 'Cliente do balcão',
       // telefone é obrigatório no esquema; o balcão não tem — vai um marcador
       cliente_telefone: '00000000000',
       observacoes: dados.observacoes || null,
@@ -233,6 +255,18 @@ export async function lancarPedidoBalcaoAction(entrada: unknown): Promise<Respos
 const esquemaComanda = z.object({
   produtoId: z.string().uuid(),
   quantidade: z.number().int().min(1).max(20),
+  // bebidas/sobremesa já escolhidas: saem preenchidas na comanda
+  itens: z
+    .array(
+      z.object({
+        produtoId: z.string().uuid(),
+        quantidade: z.number().int().min(1).max(99),
+        opcaoIds: z.array(z.string().uuid()).max(30),
+      })
+    )
+    .max(30)
+    .default([]),
+  clienteNome: z.string().trim().max(60).optional(),
 })
 
 /**
@@ -250,7 +284,10 @@ export async function imprimirComandaAction(
   }
   const analise = esquemaComanda.safeParse(entrada)
   if (!analise.success) return { ok: false, erro: 'Dados inválidos.' }
-  const { produtoId, quantidade } = analise.data
+  const { produtoId, quantidade, itens, clienteNome } = analise.data
+  if (itens.length && quantidade > 1) {
+    return { ok: false, erro: 'Com bebidas escolhidas, imprima uma comanda de cada vez.' }
+  }
 
   const supabase = criarClienteAdmin()
   const { data: produto } = await supabase
@@ -259,12 +296,40 @@ export async function imprimirComandaAction(
     .eq('id', produtoId)
     .maybeSingle()
   if (!produto || !produto.disponivel) return { ok: false, erro: 'Essa refeição não está disponível.' }
-  const valor = produto.preco_promo_centavos ?? produto.preco_centavos
-  if (!valor || valor > 99999) return { ok: false, erro: 'Valor da refeição fora do que cabe na comanda.' }
+  const valorRefeicao = produto.preco_promo_centavos ?? produto.preco_centavos
+  if (!valorRefeicao) return { ok: false, erro: 'Essa refeição está sem preço no cardápio.' }
+
+  // bebidas: preço do banco, como qualquer pedido
+  let extras: LinhaConferida[] = []
+  if (itens.length) {
+    const conferencia = await conferirItens(itens)
+    if (!conferencia.ok) return { ok: false, erro: conferencia.erro }
+    extras = conferencia.linhas
+  }
+  const refeicao: LinhaConferida = {
+    produto_id: produto.id,
+    produto_nome: produto.nome,
+    quantidade: 1,
+    preco_unit_centavos: valorRefeicao,
+    opcoes: [],
+    observacao: null,
+    total_centavos: valorRefeicao,
+  }
+  const linhasComanda = [refeicao, ...extras]
+  const valor = linhasComanda.reduce((s, l) => s + l.total_centavos, 0)
+  if (valor > 99999) return { ok: false, erro: 'A comanda passou de R$ 999,99. Lance o resto direto no caixa.' }
 
   const { data: criadas, error } = await supabase
     .from('comandas')
-    .insert(Array.from({ length: quantidade }, () => ({ produto_id: produto.id, descricao: produto.nome, valor_centavos: valor })))
+    .insert(
+      Array.from({ length: quantidade }, () => ({
+        produto_id: produto.id,
+        descricao: produto.nome,
+        valor_centavos: valor,
+        itens: linhasComanda,
+        cliente_nome: clienteNome || null,
+      }))
+    )
     .select('id, numero')
   if (error || !criadas?.length) {
     console.error('[comanda] falha ao criar', error)
@@ -277,4 +342,39 @@ export async function imprimirComandaAction(
   if (erroFila) return { ok: false, erro: 'Comanda criada, mas não consegui mandar pra impressora.' }
 
   return { ok: true, numeros: criadas.map((c) => Number(c.numero)) }
+}
+
+/**
+ * Comandas abertas de hoje, pro caixa achar pelo nome quando o cliente perde
+ * o papel. Devolve o código de barras: o caixa lança como se tivesse bipado.
+ */
+export async function comandasAbertasAction(): Promise<
+  | { ok: true; comandas: { codigo: string; numero: string; clienteNome: string | null; descricao: string; valor: number; hora: string }[] }
+  | { ok: false; erro: string }
+> {
+  try {
+    await exigirAdmin()
+  } catch {
+    return { ok: false, erro: 'Sessão expirada. Entre de novo.' }
+  }
+  const supabase = criarClienteAdmin()
+  const { data, error } = await supabase
+    .from('comandas')
+    .select('numero, cliente_nome, descricao, valor_centavos, criado_em')
+    .eq('status', 'aberta')
+    .gte('criado_em', inicioDoDiaAtras(0).toISOString())
+    .order('criado_em', { ascending: false })
+    .limit(200)
+  if (error) return { ok: false, erro: 'Não consegui buscar as comandas.' }
+  return {
+    ok: true,
+    comandas: (data ?? []).map((c) => ({
+      codigo: codigoComanda(Number(c.numero), c.valor_centavos),
+      numero: String(Number(c.numero) % 100000).padStart(5, '0'),
+      clienteNome: c.cliente_nome,
+      descricao: c.descricao,
+      valor: c.valor_centavos,
+      hora: c.criado_em,
+    })),
+  }
 }
