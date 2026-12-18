@@ -285,9 +285,6 @@ export async function imprimirComandaAction(
   const analise = esquemaComanda.safeParse(entrada)
   if (!analise.success) return { ok: false, erro: 'Dados inválidos.' }
   const { produtoId, quantidade, itens, clienteNome } = analise.data
-  if (itens.length && quantidade > 1) {
-    return { ok: false, erro: 'Com bebidas escolhidas, imprima uma comanda de cada vez.' }
-  }
 
   const supabase = criarClienteAdmin()
   const { data: produto } = await supabase
@@ -309,11 +306,12 @@ export async function imprimirComandaAction(
   const refeicao: LinhaConferida = {
     produto_id: produto.id,
     produto_nome: produto.nome,
-    quantidade: 1,
+    // quantidade = quantas refeições na MESMA comanda (ex.: 2 buffets da família)
+    quantidade,
     preco_unit_centavos: valorRefeicao,
     opcoes: [],
     observacao: null,
-    total_centavos: valorRefeicao,
+    total_centavos: valorRefeicao * quantidade,
   }
   const linhasComanda = [refeicao, ...extras]
   const valor = linhasComanda.reduce((s, l) => s + l.total_centavos, 0)
@@ -321,15 +319,13 @@ export async function imprimirComandaAction(
 
   const { data: criadas, error } = await supabase
     .from('comandas')
-    .insert(
-      Array.from({ length: quantidade }, () => ({
-        produto_id: produto.id,
-        descricao: produto.nome,
-        valor_centavos: valor,
-        itens: linhasComanda,
-        cliente_nome: clienteNome || null,
-      }))
-    )
+    .insert({
+      produto_id: produto.id,
+      descricao: produto.nome,
+      valor_centavos: valor,
+      itens: linhasComanda,
+      cliente_nome: clienteNome || null,
+    })
     .select('id, numero')
   if (error || !criadas?.length) {
     console.error('[comanda] falha ao criar', error)

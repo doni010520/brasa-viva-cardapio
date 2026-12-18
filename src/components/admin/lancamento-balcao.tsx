@@ -497,7 +497,7 @@ function ComandaRefeicao({
 
   const precoRefeicao = refeicao ? (refeicao.preco_promo_centavos ?? refeicao.preco_centavos) : 0
   const totalExtras = extras.reduce((s, i) => s + precoDaLinha(i) * i.quantidade, 0)
-  const total = precoRefeicao + totalExtras
+  const total = precoRefeicao * quantidade + totalExtras
   const qtdDe = (id: string) => extras.filter((e) => e.produtoId === id).reduce((s, e) => s + e.quantidade, 0)
 
   function tocarExtra(p: Produto) {
@@ -507,7 +507,6 @@ function ComandaRefeicao({
       if (i >= 0) return atuais.map((e, n) => (n === i ? { ...e, quantidade: e.quantidade + 1 } : e))
       return [...atuais, entradaDe(p)]
     })
-    setQuantidade(1)
   }
 
   function tirarUm(id: string) {
@@ -711,8 +710,10 @@ function ComandaRefeicao({
           ) : (
             <ul className="space-y-1.5 text-sm">
               <li className="flex justify-between gap-2 font-semibold">
-                <span>{refeicao.nome}</span>
-                <span className="tabular-nums">{moeda(precoRefeicao)}</span>
+                <span>
+                  {quantidade}x {refeicao.nome}
+                </span>
+                <span className="tabular-nums">{moeda(precoRefeicao * quantidade)}</span>
               </li>
               {extras.map((e, i) => (
                 <li key={i} className="flex justify-between gap-2 text-tinta-700">
@@ -725,9 +726,9 @@ function ComandaRefeicao({
             </ul>
           )}
 
-          {refeicao && extras.length === 0 && (
+          {refeicao && (
             <div className="flex items-center justify-between gap-3 rounded-lg bg-tinta-50 p-2.5">
-              <span className="text-sm font-semibold text-tinta-700">Quantas pessoas?</span>
+              <span className="text-sm font-semibold text-tinta-700">Quantos {refeicao.nome.toLowerCase()}?</span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -748,9 +749,6 @@ function ComandaRefeicao({
                 </button>
               </div>
             </div>
-          )}
-          {refeicao && extras.length === 0 && quantidade > 1 && (
-            <p className="-mt-1 text-xs text-tinta-500">Sai uma comanda para cada pessoa.</p>
           )}
 
           {refeicao && (
@@ -773,23 +771,10 @@ function ComandaRefeicao({
 
           {refeicao && (
             <div className="space-y-1 border-t border-tinta-200 pt-3">
-              {quantidade > 1 && extras.length === 0 ? (
-                <>
-                  <div className="flex justify-between text-sm text-tinta-600">
-                    <span>Cada comanda</span>
-                    <span className="tabular-nums">{moeda(total)}</span>
-                  </div>
-                  <div className="flex items-baseline justify-between">
-                    <span className="font-bold">Total ({quantidade} comandas)</span>
-                    <span className="text-xl font-black tabular-nums">{moeda(total * quantidade)}</span>
-                  </div>
-                </>
-              ) : (
-                <div className="flex items-baseline justify-between">
-                  <span className="font-bold">Total da comanda</span>
-                  <span className="text-xl font-black tabular-nums">{moeda(total)}</span>
-                </div>
-              )}
+              <div className="flex items-baseline justify-between">
+                <span className="font-bold">Total da comanda</span>
+                <span className="text-xl font-black tabular-nums">{moeda(total)}</span>
+              </div>
             </div>
           )}
 
@@ -797,7 +782,7 @@ function ComandaRefeicao({
 
           <Botao onClick={confirmar} disabled={!refeicao || imprimindo} className="h-11 w-full">
             {imprimindo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
-            {quantidade > 1 && extras.length === 0 ? `Imprimir ${quantidade} comandas` : 'Imprimir comanda'}
+            Imprimir comanda
           </Botao>
           {(refeicao || extras.length > 0) && (
             <Botao variante="fantasma" onClick={recomecar} disabled={imprimindo} className="w-full">
